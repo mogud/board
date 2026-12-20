@@ -1,0 +1,133 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.strings
+import std.testing
+import loom
+import loom.reactivity
+import web
+import web.dom
+import web.window
+
+@Test
+fun TestBoardSsrAndZeroLeakLifecycle(t: ^testing.Test) {
+	web.Reset()
+	loom.ResetStyles()
+
+	let baseEffects = reactivity.ActiveEffectCount()
+	let baseScopes = reactivity.ActiveScopeCount()
+	let baseListeners = dom.ActiveListenerCount()
+	let baseHashListeners = window.ActiveHashListenerCount()
+
+	// 1. Headless SSR produces complete initial Kanban HTML with zero leaks
+	let html = RenderBoardSsr()
+	t.Assert(html.Contains("Lin Board"))
+	t.Assert(html.Contains("LIN-101"))
+	t.Assert(html.Contains("LIN-105"))
+	t.Assert(html.Contains("In Progress"))
+	t.Equal(reactivity.ActiveEffectCount(), baseEffects)
+	t.Equal(reactivity.ActiveScopeCount(), baseScopes)
+	t.Equal(dom.ActiveListenerCount(), baseListeners)
+	t.Equal(window.ActiveHashListenerCount(), baseHashListeners)
+
+	// 2. Mount live app and verify initial columns + progress
+	let handle = MountBoardApp(dom.DocumentBody())
+	t.Assert(dom.QuerySelector("#board-root") != .None)
+	t.Assert(dom.QuerySelector("#col-backlog") != .None)
+	t.Assert(dom.QuerySelector("#col-in_progress") != .None)
+	t.Assert(dom.QuerySelector("#col-in_review") != .None)
+	t.Assert(dom.QuerySelector("#col-done") != .None)
+
+	if let .Some(pill) = dom.QuerySelector("#progress-pill") {
+		t.Assert(dom.GetText(pill).Contains("2/8 Done"))
+		t.Assert(dom.GetText(pill).Contains("25%"))
+	}
+
+	// 3. Toggle theme (dark -> light) updates data-theme attribute & persists to storage
+	if let .Some(themeBtn) = dom.QuerySelector("#theme-toggle-btn") {
+		dom.DispatchClick(themeBtn)
+	}
+	if let .Some(root) = dom.QuerySelector("#board-root") {
+		t.Equal(dom.GetAttr(root, "data-theme"), .Some("light"))
+	}
+	t.Equal(window.StorageGet("lin_board_theme_v1"), .Some("light"))
+
+	// 4. Filter by Urgent priority (LIN-101 and LIN-105)
+	if let .Some(urgentBtn) = dom.QuerySelector("#prio-urgent") {
+		dom.DispatchClick(urgentBtn)
+	}
+	if let .Some(vis) = dom.QuerySelector("#visible-count") {
+		t.Equal(dom.GetText(vis), "Showing 2 of 8")
+	}
+	t.Assert(dom.QuerySelector("#clear-filters-btn") != .None)
+
+	// Clear filters restores all 8 tasks
+	if let .Some(clearBtn) = dom.QuerySelector("#clear-filters-btn") {
+		dom.DispatchClick(clearBtn)
+	}
+	if let .Some(vis) = dom.QuerySelector("#visible-count") {
+		t.Equal(dom.GetText(vis), "Showing 8 of 8")
+	}
+
+	// 5. Create Modal with Form validation (short title rejected, valid title creates LIN-109)
+	if let .Some(newBtn) = dom.QuerySelector("#new-issue-btn") {
+		dom.DispatchClick(newBtn)
+	}
+	t.Assert(dom.QuerySelector("#create-modal") != .None)
+
+	if let .Some(titleInput) = dom.QuerySelector("#create-title-input") {
+		dom.DispatchInput(titleInput, "ab")
+	}
+	if let .Some(modalForm) = dom.QuerySelector("#create-modal") {
+		dom.DispatchSubmit(modalForm)
+	}
+	// Still open with validation error
+	t.Assert(dom.QuerySelector("#create-title-error") != .None)
+	t.Assert(dom.QuerySelector("#create-modal") != .None)
+
+	if let .Some(titleInput) = dom.QuerySelector("#create-title-input") {
+		dom.DispatchInput(titleInput, "Ship Lin Board v1")
+	}
+	if let .Some(modalForm) = dom.QuerySelector("#create-modal") {
+		dom.DispatchSubmit(modalForm)
+	}
+	t.Equal(dom.QuerySelector("#create-modal"), .None)
+	t.Assert(dom.QuerySelector("#task-card-109") != .None)
+	if let .Some(vis) = dom.QuerySelector("#visible-count") {
+		t.Equal(dom.GetText(vis), "Showing 9 of 9")
+	}
+
+	// 6. Open Task Drawer, edit title, save, and verify card updates in-place
+	if let .Some(card109) = dom.QuerySelector("#task-card-109") {
+		dom.DispatchClick(card109)
+	}
+	t.Assert(dom.QuerySelector("#task-drawer") != .None)
+	if let .Some(editInput) = dom.QuerySelector("#drawer-title-input") {
+		dom.DispatchInput(editInput, "Ship Lin Board GA")
+	}
+	if let .Some(saveBtn) = dom.QuerySelector("#drawer-save-btn") {
+		dom.DispatchClick(saveBtn)
+	}
+	t.Equal(dom.QuerySelector("#task-drawer"), .None)
+	if let .Some(card109) = dom.QuerySelector("#task-card-109") {
+		t.Assert(dom.GetText(card109).Contains("Ship Lin Board GA"))
+	}
+
+	// 7. Command Palette search + execute Export Markdown
+	if let .Some(cmdBtn) = dom.QuerySelector("#cmd-palette-btn") {
+		dom.DispatchClick(cmdBtn)
+	}
+	t.Assert(dom.QuerySelector("#command-palette") != .None)
+	if let .Some(exportCmd) = dom.QuerySelector("#cmd-export-md") {
+		dom.DispatchClick(exportCmd)
+	}
+	t.Equal(dom.QuerySelector("#command-palette"), .None)
+	t.Assert(window.DownloadedFiles().Len() > 0)
+
+	// 8. Unmount cleans up all Effects, Scopes, DOM listeners, and hash listeners (zero leaks)
+	handle.Unmount()
+	window.FlushTimers()
+	t.Equal(reactivity.ActiveEffectCount(), baseEffects)
+	t.Equal(reactivity.ActiveScopeCount(), baseScopes)
+	t.Equal(dom.ActiveListenerCount(), baseListeners)
+	t.Equal(window.ActiveHashListenerCount(), baseHashListeners)
+}

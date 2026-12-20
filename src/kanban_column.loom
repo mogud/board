@@ -1,0 +1,41 @@
+<script>
+import loom.reactivity
+</script>
+
+<script setup name="KanbanColumn" props="store: BoardStore, status: String, title: String, tasksComp: reactivity.Computed[List[Issue]]">
+let onQuickAdd = () => {
+	store.OpenCreateModal(status)
+}
+</script>
+
+<template>
+	<section :id='"col-${status}"' class="kanban-col">
+		<div class="col-header">
+			<div class="col-title-wrap">
+				<span
+					class="status-dot"
+					:class-dot-backlog='status == "backlog"'
+					:class-dot-progress='status == "in_progress"'
+					:class-dot-review='status == "in_review"'
+					:class-dot-done='status == "done"'
+				></span>
+				<h2 class="col-title">{{ title }}</h2>
+				<span class="col-count">{{ tasksComp.Get().Len() }}</span>
+			</div>
+			<button type="button" class="col-add-btn" aria-label="Add issue to column" @click="onQuickAdd">+</button>
+		</div>
+
+		<div class="col-body">
+			<div class="col-empty" v-if="tasksComp.Get().Len() == 0">No matching issues</div>
+			<div class="card-list" v-else>
+				<TaskCard
+					v-for="(t: Issue) in tasksComp.Get()"
+					:key="t.id"
+					v-signal="sig: reactivity.Signal[Issue]"
+					:store="store"
+					:taskSig="sig"
+				/>
+			</div>
+		</div>
+	</section>
+</template>

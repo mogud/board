@@ -1,0 +1,113 @@
+<script>
+import web.dom
+</script>
+
+<script setup name="TaskDrawer" props="store: BoardStore">
+let onClose = () => { store.CloseDrawer() }
+let noop = () => {}
+let onSave = () => { store.SaveDrawerEdits() }
+let onDelete = () => { store.DeleteTask(store.selectedTaskId.Peek()) }
+let onCopy = () => { store.CopyTaskCode(store.selectedTaskId.Peek()) }
+
+let setBacklog = () => { store.editStatus.Set("backlog") }
+let setInProgress = () => { store.editStatus.Set("in_progress") }
+let setInReview = () => { store.editStatus.Set("in_review") }
+let setDone = () => { store.editStatus.Set("done") }
+
+let setUrgent = () => { store.editPriority.Set("urgent") }
+let setHigh = () => { store.editPriority.Set("high") }
+let setMedium = () => { store.editPriority.Set("medium") }
+let setLow = () => { store.editPriority.Set("low") }
+
+let setUi = () => { store.editTag.Set("UI") }
+let setCore = () => { store.editTag.Set("Core") }
+let setCompiler = () => { store.editTag.Set("Compiler") }
+let setDocs = () => { store.editTag.Set("Docs") }
+
+let onTitleKey = (ev: dom.Event) => {
+	if ev.key == "Escape" {
+		store.CloseDrawer()
+	}
+}
+</script>
+
+<template>
+	<div id="drawer-backdrop" class="overlay-backdrop drawer-backdrop" :data-theme="store.theme.Get()" @click="onClose">
+		<aside id="task-drawer" class="drawer-panel" @click.stop="noop">
+			<div class="drawer-header">
+				<div class="drawer-id-row">
+					<span id="drawer-code" class="drawer-code">LIN-{{ store.selectedTaskId.Get() }}</span>
+					<button id="drawer-copy-btn" type="button" class="btn btn-ghost btn-xs" @click="onCopy">Copy ID</button>
+				</div>
+				<button id="drawer-close-btn" type="button" class="icon-close" aria-label="Close" @click="onClose">×</button>
+			</div>
+
+			<div class="drawer-body">
+				<label class="field-label" for="drawer-title-input">Title</label>
+				<input
+					id="drawer-title-input"
+					type="text"
+					class="text-input"
+					v-model="store.editTitle"
+					@keydown="onTitleKey"
+				/>
+
+				<label class="field-label" for="drawer-desc-input">Description</label>
+				<input
+					id="drawer-desc-input"
+					type="text"
+					class="text-input"
+					placeholder="Add technical context or acceptance criteria..."
+					v-model="store.editDesc"
+				/>
+
+				<div class="field-group">
+					<span class="field-label">Status</span>
+					<div class="chip-row">
+						<button type="button" class="pill" :class-active='store.editStatus.Get() == "backlog"' @click="setBacklog">Backlog</button>
+						<button type="button" class="pill" :class-active='store.editStatus.Get() == "in_progress"' @click="setInProgress">In Progress</button>
+						<button type="button" class="pill" :class-active='store.editStatus.Get() == "in_review"' @click="setInReview">In Review</button>
+						<button type="button" class="pill" :class-active='store.editStatus.Get() == "done"' @click="setDone">Done</button>
+					</div>
+				</div>
+
+				<div class="field-group">
+					<span class="field-label">Priority</span>
+					<div class="chip-row">
+						<button type="button" class="pill prio-urgent" :class-active='store.editPriority.Get() == "urgent"' @click="setUrgent">Urgent</button>
+						<button type="button" class="pill prio-high" :class-active='store.editPriority.Get() == "high"' @click="setHigh">High</button>
+						<button type="button" class="pill prio-medium" :class-active='store.editPriority.Get() == "medium"' @click="setMedium">Medium</button>
+						<button type="button" class="pill prio-low" :class-active='store.editPriority.Get() == "low"' @click="setLow">Low</button>
+					</div>
+				</div>
+
+				<div class="field-group">
+					<span class="field-label">Tag</span>
+					<div class="chip-row">
+						<button type="button" class="pill" :class-active='store.editTag.Get() == "UI"' @click="setUi">UI</button>
+						<button type="button" class="pill" :class-active='store.editTag.Get() == "Core"' @click="setCore">Core</button>
+						<button type="button" class="pill" :class-active='store.editTag.Get() == "Compiler"' @click="setCompiler">Compiler</button>
+						<button type="button" class="pill" :class-active='store.editTag.Get() == "Docs"' @click="setDocs">Docs</button>
+					</div>
+				</div>
+
+				<label class="field-label" for="drawer-assignee-input">Assignee Initials</label>
+				<input
+					id="drawer-assignee-input"
+					type="text"
+					class="text-input"
+					placeholder="MG"
+					v-model="store.editAssignee"
+				/>
+			</div>
+
+			<div class="drawer-footer">
+				<button id="drawer-delete-btn" type="button" class="btn btn-danger" @click="onDelete">Delete Issue</button>
+				<div class="footer-right">
+					<button type="button" class="btn btn-ghost" @click="onClose">Cancel</button>
+					<button id="drawer-save-btn" type="button" class="btn btn-primary" @click="onSave">Save Changes</button>
+				</div>
+			</div>
+		</aside>
+	</div>
+</template>

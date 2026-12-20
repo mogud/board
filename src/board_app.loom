@@ -1,0 +1,28 @@
+<script>
+import loom.reactivity
+</script>
+
+<script setup name="BoardApp" props="store: BoardStore">
+reactivity.Provide(store.themeCtx, store.theme)
+</script>
+
+<template>
+	<div id="board-root" class="board-shell" :data-theme="store.theme.Get()">
+		<TopBar :store="store" />
+		<FilterBar :store="store" />
+
+		<main id="kanban-grid" class="kanban-grid">
+			<KanbanColumn :store="store" status="backlog" title="Backlog" :tasksComp="store.backlogTasks" />
+			<KanbanColumn :store="store" status="in_progress" title="In Progress" :tasksComp="store.inProgressTasks" />
+			<KanbanColumn :store="store" status="in_review" title="In Review" :tasksComp="store.inReviewTasks" />
+			<KanbanColumn :store="store" status="done" title="Done" :tasksComp="store.doneTasks" />
+		</main>
+
+		<div id="toast-bar" class="toast-bar" v-if="store.toastMessage.Get().Len() > 0">
+			<span class="toast-dot"></span>
+			<span>{{ store.toastMessage.Get() }}</span>
+		</div>
+
+		<BoardOverlays :store="store" />
+	</div>
+</template>

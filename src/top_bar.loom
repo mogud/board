@@ -1,0 +1,73 @@
+<script>
+import web.dom
+</script>
+
+<script setup name="TopBar" props="store: BoardStore">
+let onOpenNew = () => {
+	store.OpenCreateModal("backlog")
+}
+
+let onOpenPalette = () => {
+	store.OpenCommandPalette()
+}
+
+let onToggleTheme = () => {
+	store.ToggleTheme()
+}
+
+let onExport = () => {
+	store.ExportMarkdown()
+}
+
+let onReset = () => {
+	store.ResetDemo()
+}
+
+let onSearchKey = (ev: dom.Event) => {
+	if ev.key == "Escape" {
+		store.searchQuery.Set("")
+	}
+}
+
+let themeLabel = () => {
+	if store.theme.Get() == "dark" { return "☀ Light" }
+	"☾ Dark"
+}
+</script>
+
+<template>
+	<header id="top-bar" class="top-bar">
+		<div class="brand-group">
+			<div class="brand-mark">L</div>
+			<div class="brand-copy">
+				<h1 class="brand-title">Lin Board</h1>
+				<span class="brand-sub">Zero-VDOM Signals · Loom SFC</span>
+			</div>
+			<div id="progress-pill" class="progress-pill">
+				<span class="progress-dot"></span>
+				<span>{{ store.doneCount.Get() }}/{{ store.totalCount.Get() }} Done · {{ store.progressPercent.Get() }}%</span>
+			</div>
+		</div>
+
+		<div class="top-actions">
+			<div class="search-wrap">
+				<input
+					id="search-input"
+					type="text"
+					class="search-input"
+					placeholder="Search issues, codes, tags..."
+					v-model="store.searchQuery"
+					@keydown="onSearchKey"
+				/>
+			</div>
+			<button id="cmd-palette-btn" type="button" class="btn btn-ghost kbd-btn" @click="onOpenPalette">
+				<span>Commands</span>
+				<span class="kbd-chip">⌘K</span>
+			</button>
+			<button id="export-btn" type="button" class="btn btn-ghost" @click="onExport">Export .md</button>
+			<button id="theme-toggle-btn" type="button" class="btn btn-ghost" @click="onToggleTheme">{{ themeLabel() }}</button>
+			<button id="reset-btn" type="button" class="btn btn-ghost" @click="onReset">Reset</button>
+			<button id="new-issue-btn" type="button" class="btn btn-primary" @click="onOpenNew">+ New Issue</button>
+		</div>
+	</header>
+</template>

@@ -1,0 +1,60 @@
+<script>
+import web.dom
+</script>
+
+<script setup name="CommandPalette" props="store: BoardStore">
+let onClose = () => {
+	store.commandPaletteOpen.Set(false)
+}
+let noop = () => {}
+
+let onKeyDown = (ev: dom.Event) => {
+	if ev.key == "Escape" {
+		store.commandPaletteOpen.Set(false)
+	} else if ev.key == "Enter" {
+		let cmds = store.filteredCommands.Get()
+		if let .Some(first) = cmds.Get(0) {
+			store.RunCommand(first)
+		}
+	}
+}
+</script>
+
+<template>
+	<div id="palette-backdrop" class="overlay-backdrop palette-backdrop" :data-theme="store.theme.Get()" @click="onClose">
+		<div id="command-palette" class="palette-panel" @click.stop="noop">
+			<div class="palette-input-row">
+				<span class="palette-icon">⌘</span>
+				<input
+					id="palette-input"
+					type="text"
+					class="palette-input"
+					placeholder="Type a command or jump to an issue..."
+					v-model="store.commandQuery"
+					@keydown="onKeyDown"
+				/>
+				<span class="kbd-chip">ESC</span>
+			</div>
+
+			<div class="palette-list">
+				<div class="palette-empty" v-if="store.filteredCommands.Get().Len() == 0">No matching commands</div>
+				<div v-else>
+					<button
+						v-for="(cmd: CommandItem) in store.filteredCommands.Get()"
+						:key="cmd.id"
+						:id='"cmd-${cmd.id}"'
+						type="button"
+						class="palette-item"
+						@click="store.RunCommand(cmd)"
+					>
+						<div class="palette-item-left">
+							<span class="palette-cat">{{ cmd.category }}</span>
+							<span class="palette-label">{{ cmd.label }}</span>
+						</div>
+						<span class="kbd-chip">{{ cmd.hint }}</span>
+					</button>
+				</div>
+			</div>
+		</div>
+	</div>
+</template>

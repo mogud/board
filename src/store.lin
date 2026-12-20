@@ -1,0 +1,787 @@
+//! Reactive state store, persistence, filtering, and command palette for `board`.
+
+import std.strings
+import loom
+import loom.reactivity
+import web.window
+
+pub struct Issue {
+	pub id: I64
+	pub code: String
+	pub title: String
+	pub description: String
+	pub status: String
+	pub priority: String
+	pub tag: String
+	pub assignee: String
+}
+
+pub struct CommandItem {
+	pub id: String
+	pub label: String
+	pub hint: String
+	pub category: String
+	pub taskId: I64
+}
+
+struct IdCounter {
+	nextId: I64
+}
+
+pub struct BoardStore {
+	pub tasks: reactivity.Signal[List[Issue]]
+	pub searchQuery: reactivity.Signal[String]
+	pub filterPriority: reactivity.Signal[String]
+	pub filterTag: reactivity.Signal[String]
+	pub theme: reactivity.Signal[String]
+	pub themeCtx: reactivity.Context[reactivity.Signal[String]]
+
+	pub selectedTaskId: reactivity.Signal[I64]
+	pub editTitle: reactivity.Signal[String]
+	pub editDesc: reactivity.Signal[String]
+	pub editStatus: reactivity.Signal[String]
+	pub editPriority: reactivity.Signal[String]
+	pub editTag: reactivity.Signal[String]
+	pub editAssignee: reactivity.Signal[String]
+
+	pub createModalOpen: reactivity.Signal[Bool]
+	pub createInitialStatus: reactivity.Signal[String]
+	pub commandPaletteOpen: reactivity.Signal[Bool]
+	pub commandQuery: reactivity.Signal[String]
+	pub toastMessage: reactivity.Signal[String]
+
+	pub filteredTasks: reactivity.Computed[List[Issue]]
+	pub backlogTasks: reactivity.Computed[List[Issue]]
+	pub inProgressTasks: reactivity.Computed[List[Issue]]
+	pub inReviewTasks: reactivity.Computed[List[Issue]]
+	pub doneTasks: reactivity.Computed[List[Issue]]
+	pub totalCount: reactivity.Computed[I64]
+	pub doneCount: reactivity.Computed[I64]
+	pub progressPercent: reactivity.Computed[I64]
+	pub filteredCommands: reactivity.Computed[List[CommandItem]]
+
+	pub router: loom.Router
+	counter: ^IdCounter
+}
+
+const STORAGE_KEY = "lin_board_tasks_v1"
+const THEME_STORAGE_KEY = "lin_board_theme_v1"
+
+pub fun PriorityLabel(p: String) -> String {
+	if p == "urgent" { return "Urgent" }
+	if p == "high" { return "High" }
+	if p == "medium" { return "Medium" }
+	"Low"
+}
+
+pub fun StatusLabel(s: String) -> String {
+	if s == "backlog" { return "Backlog" }
+	if s == "in_progress" { return "In Progress" }
+	if s == "in_review" { return "In Review" }
+	"Done"
+}
+
+pub fun PrevStatus(s: String) -> String {
+	if s == "done" { return "in_review" }
+	if s == "in_review" { return "in_progress" }
+	if s == "in_progress" { return "backlog" }
+	"backlog"
+}
+
+pub fun NextStatus(s: String) -> String {
+	if s == "backlog" { return "in_progress" }
+	if s == "in_progress" { return "in_review" }
+	if s == "in_review" { return "done" }
+	"done"
+}
+
+fun EscapeField(s: String) -> String {
+	s.Replace("\n", "\\n").Replace("\r", "").Replace("\t", " ")
+}
+
+fun UnescapeField(s: String) -> String {
+	s.Replace("\\n", "\n")
+}
+
+fun SerializeTasks(list: List[Issue]) -> String {
+	var out = ""
+	for i in 0..list.Len() {
+		if let .Some(t) = list.Get(i) {
+			if i > 0 {
+				out = """
+					${out}
+
+					"""
+			}
+			let line = "${t.id}\t${EscapeField(t.code)}\t${EscapeField(t.title)}\t${EscapeField(t.description)}\t${EscapeField(t.status)}\t${EscapeField(t.priority)}\t${EscapeField(t.tag)}\t${EscapeField(t.assignee)}"
+			out = "${out}${line}"
+		}
+	}
+	out
+}
+
+fun ParseIntSafe(s: String, fallback: I64) -> I64 {
+	let trimmed = s.Trim()
+	if trimmed.Len() == 0 { return fallback }
+	var acc: I64 = 0
+	for i in 0..trimmed.Len() {
+		let ch = trimmed.Slice(i, i + 1)
+		if ch == "0" {
+			acc = acc * 10
+		} else if ch == "1" {
+			acc = acc * 10 + 1
+		} else if ch == "2" {
+			acc = acc * 10 + 2
+		} else if ch == "3" {
+			acc = acc * 10 + 3
+		} else if ch == "4" {
+			acc = acc * 10 + 4
+		} else if ch == "5" {
+			acc = acc * 10 + 5
+		} else if ch == "6" {
+			acc = acc * 10 + 6
+		} else if ch == "7" {
+			acc = acc * 10 + 7
+		} else if ch == "8" {
+			acc = acc * 10 + 8
+		} else if ch == "9" {
+			acc = acc * 10 + 9
+		} else {
+			return fallback
+		}
+	}
+	acc
+}
+
+fun DeserializeTasks(raw: String) -> List[Issue] {
+	var out = List[Issue].New()
+	let lines = raw.Split("\n")
+	for i in 0..lines.Len() {
+		if let .Some(line) = lines.Get(i) {
+			if line.Trim().Len() == 0 { continue }
+			let parts = line.Split("\t")
+			if parts.Len() >= 8 {
+				let id = ParseIntSafe(parts.Get(0) ?? "0", i + 1)
+				let code = UnescapeField(parts.Get(1) ?? "LIN-${id}")
+				let title = UnescapeField(parts.Get(2) ?? "")
+				let desc = UnescapeField(parts.Get(3) ?? "")
+				let status = UnescapeField(parts.Get(4) ?? "backlog")
+				let priority = UnescapeField(parts.Get(5) ?? "medium")
+				let tag = UnescapeField(parts.Get(6) ?? "Core")
+				let assignee = UnescapeField(parts.Get(7) ?? "MG")
+				if title.Len() > 0 {
+					out.Push(Issue{
+						id: id
+						code: code
+						title: title
+						description: desc
+						status: status
+						priority: priority
+						tag: tag
+						assignee: assignee
+					})
+				}
+			}
+		}
+	}
+	out
+}
+
+pub fun SeedTasks() -> List[Issue] {
+	var list = List[Issue].New()
+	list.Push(Issue{
+		id: 101
+		code: "LIN-101"
+		title: "Zero-VDOM Vapor keyed LIS reconciler"
+		description: "Minimize DOM moves during list reordering and preserve NodeId identity + reactive Scopes for retained keys."
+		status: "done"
+		priority: "urgent"
+		tag: "UI"
+		assignee: "MG"
+	})
+	list.Push(Issue{
+		id: 102
+		code: "LIN-102"
+		title: "Source Map v3 breakpoints in browser DevTools"
+		description: "Emit embedded sourcesContent in .mjs.map so .lin files can be stepped through directly in Chrome DevTools."
+		status: "done"
+		priority: "high"
+		tag: "Compiler"
+		assignee: "MG"
+	})
+	list.Push(Issue{
+		id: 103
+		code: "LIN-103"
+		title: "Flat statement codegen for .loom SFC compiler"
+		description: "Hoist nested template elements into readable per-node let bindings that survive lin fmt cleanly."
+		status: "in_review"
+		priority: "high"
+		tag: "UI"
+		assignee: "AL"
+	})
+	list.Push(Issue{
+		id: 104
+		code: "LIN-104"
+		title: "Portal + Transition overlay focus management"
+		description: "Mount modals and command palettes on document.body while inheriting Context and cleaning up timers on unmount."
+		status: "in_review"
+		priority: "medium"
+		tag: "UI"
+		assignee: "SK"
+	})
+	list.Push(Issue{
+		id: 105
+		code: "LIN-105"
+		title: "Interactive Linear-style Kanban showcase"
+		description: "Ship a zero-backend static web app built 100% with Lin, Loom SFCs, and web.window persistence."
+		status: "in_progress"
+		priority: "urgent"
+		tag: "UI"
+		assignee: "MG"
+	})
+	list.Push(Issue{
+		id: 106
+		code: "LIN-106"
+		title: "Glitch-free diamond dependency benchmark"
+		description: "Verify Signal -> Computed -> Effect propagation evaluates each downstream node at most once per batch."
+		status: "in_progress"
+		priority: "high"
+		tag: "Core"
+		assignee: "AL"
+	})
+	list.Push(Issue{
+		id: 107
+		code: "LIN-107"
+		title: "Streaming SSR + partial island hydration guide"
+		description: "Document RenderToString + Hydrate patterns for zero-recreation client startup."
+		status: "backlog"
+		priority: "medium"
+		tag: "Docs"
+		assignee: "SK"
+	})
+	list.Push(Issue{
+		id: 108
+		code: "LIN-108"
+		title: "WebAudio polyphonic synth voice inspector"
+		description: "Pair web.audio oscillators with a live Loom modulation matrix panel."
+		status: "backlog"
+		priority: "low"
+		tag: "Core"
+		assignee: "MG"
+	})
+	list
+}
+
+fun FilterByStatus(list: List[Issue], status: String) -> List[Issue] {
+	var out = List[Issue].New()
+	for i in 0..list.Len() {
+		if let .Some(t) = list.Get(i) {
+			if t.status == status {
+				out.Push(t)
+			}
+		}
+	}
+	out
+}
+
+pub fun CreateBoardStore() -> BoardStore {
+	var initial = SeedTasks()
+	if let .Some(saved) = window.StorageGet(STORAGE_KEY) {
+		let parsed = DeserializeTasks(saved)
+		if parsed.Len() > 0 {
+			initial = parsed
+		}
+	}
+
+	var maxId: I64 = 108
+	for i in 0..initial.Len() {
+		if let .Some(t) = initial.Get(i) {
+			if t.id > maxId {
+				maxId = t.id
+			}
+		}
+	}
+
+	let savedTheme = window.StorageGet(THEME_STORAGE_KEY) ?? "dark"
+	let initialTheme = if savedTheme == "light" { "light" } else { "dark" }
+
+	let tasks = reactivity.Signal.New(initial)
+	let searchQuery = reactivity.Signal.New("")
+	let filterPriority = reactivity.Signal.New("all")
+	let filterTag = reactivity.Signal.New("all")
+	let theme = reactivity.Signal.New(initialTheme)
+	let defaultTheme = reactivity.Signal.New("dark")
+	let themeCtx = reactivity.CreateContext(defaultTheme)
+
+	let selectedTaskId = reactivity.Signal.New(0)
+	let editTitle = reactivity.Signal.New("")
+	let editDesc = reactivity.Signal.New("")
+	let editStatus = reactivity.Signal.New("backlog")
+	let editPriority = reactivity.Signal.New("medium")
+	let editTag = reactivity.Signal.New("Core")
+	let editAssignee = reactivity.Signal.New("MG")
+
+	let createModalOpen = reactivity.Signal.New(false)
+	let createInitialStatus = reactivity.Signal.New("backlog")
+	let commandPaletteOpen = reactivity.Signal.New(false)
+	let commandQuery = reactivity.Signal.New("")
+	let toastMessage = reactivity.Signal.New("")
+
+	let router = loom.CreateHashRouter()
+
+	// Sync priority filter from hash route (#/urgent, #/high, #/all)
+	_ = reactivity.Effect(() => {
+		let p = router.Path()
+		if p == "/urgent" {
+			filterPriority.Set("urgent")
+		} else if p == "/high" {
+			filterPriority.Set("high")
+		} else if p == "/medium" {
+			filterPriority.Set("medium")
+		} else if p == "/low" {
+			filterPriority.Set("low")
+		} else if p == "/all" || p == "/" {
+			filterPriority.Set("all")
+		}
+	})
+
+	let filteredTasks = reactivity.Computed.New(() => {
+		let list = tasks.Get()
+		let q = searchQuery.Get().Trim().ToLower()
+		let prio = filterPriority.Get()
+		let tag = filterTag.Get()
+		var out = List[Issue].New()
+		for i in 0..list.Len() {
+			if let .Some(t) = list.Get(i) {
+				if prio != "all" && t.priority != prio { continue }
+				if tag != "all" && t.tag != tag { continue }
+				if q.Len() > 0 {
+					let hay = "${t.code} ${t.title} ${t.description} ${t.tag} ${t.assignee}".ToLower()
+					if !hay.Contains(q) { continue }
+				}
+				out.Push(t)
+			}
+		}
+		out
+	})
+
+	let backlogTasks = reactivity.Computed.New(() => FilterByStatus(filteredTasks.Get(), "backlog"))
+	let inProgressTasks = reactivity.Computed.New(() => FilterByStatus(filteredTasks.Get(), "in_progress"))
+	let inReviewTasks = reactivity.Computed.New(() => FilterByStatus(filteredTasks.Get(), "in_review"))
+	let doneTasks = reactivity.Computed.New(() => FilterByStatus(filteredTasks.Get(), "done"))
+
+	let totalCount = reactivity.Computed.New(() => tasks.Get().Len())
+	let doneCount = reactivity.Computed.New(() => {
+		let list = tasks.Get()
+		var n: I64 = 0
+		for i in 0..list.Len() {
+			if let .Some(t) = list.Get(i) {
+				if t.status == "done" {
+					n += 1
+				}
+			}
+		}
+		n
+	})
+	let progressPercent = reactivity.Computed.New(() => {
+		let total = totalCount.Get()
+		if total == 0 { return 0 }
+		doneCount.Get() * 100 / total
+	})
+
+	let filteredCommands = reactivity.Computed.New(() => {
+		let q = commandQuery.Get().Trim().ToLower()
+		var all = List[CommandItem].New()
+		all.Push(CommandItem{
+			id: "new-issue"
+			label: "Create new issue"
+			hint: "N"
+			category: "Actions"
+			taskId: 0
+		})
+		all.Push(CommandItem{
+			id: "toggle-theme"
+			label: "Toggle Dark / Light theme"
+			hint: "T"
+			category: "Appearance"
+			taskId: 0
+		})
+		all.Push(CommandItem{
+			id: "filter-urgent"
+			label: "Filter by Urgent priority"
+			hint: "Priority"
+			category: "Filters"
+			taskId: 0
+		})
+		all.Push(CommandItem{
+			id: "clear-filters"
+			label: "Clear all active filters"
+			hint: "Reset"
+			category: "Filters"
+			taskId: 0
+		})
+		all.Push(CommandItem{
+			id: "export-md"
+			label: "Export board as Markdown"
+			hint: ".md"
+			category: "Export"
+			taskId: 0
+		})
+		all.Push(CommandItem{
+			id: "reset-demo"
+			label: "Reset demo workspace data"
+			hint: "Seed"
+			category: "Workspace"
+			taskId: 0
+		})
+
+		let list = tasks.Get()
+		for i in 0..list.Len() {
+			if let .Some(t) = list.Get(i) {
+				all.Push(CommandItem{
+					id: "task-${t.id}"
+					label: "${t.code} · ${t.title}"
+					hint: StatusLabel(t.status)
+					category: "Jump to Issue"
+					taskId: t.id
+				})
+			}
+		}
+
+		if q.Len() == 0 { return all }
+		var matched = List[CommandItem].New()
+		for i in 0..all.Len() {
+			if let .Some(c) = all.Get(i) {
+				let hay = "${c.label} ${c.category} ${c.hint}".ToLower()
+				if hay.Contains(q) {
+					matched.Push(c)
+				}
+			}
+		}
+		matched
+	})
+
+	// Reactive document.title + localStorage persistence
+	_ = reactivity.Effect(() => {
+		let total = totalCount.Get()
+		let done = doneCount.Get()
+		window.SetTitle("Board (${done}/${total}) · Lin")
+	})
+
+	_ = reactivity.Effect(() => {
+		let list = tasks.Get()
+		window.StorageSet(STORAGE_KEY, SerializeTasks(list))
+	})
+
+	_ = reactivity.Effect(() => {
+		let mode = theme.Get()
+		window.StorageSet(THEME_STORAGE_KEY, mode)
+	})
+
+	BoardStore{
+		tasks: tasks
+		searchQuery: searchQuery
+		filterPriority: filterPriority
+		filterTag: filterTag
+		theme: theme
+		themeCtx: themeCtx
+		selectedTaskId: selectedTaskId
+		editTitle: editTitle
+		editDesc: editDesc
+		editStatus: editStatus
+		editPriority: editPriority
+		editTag: editTag
+		editAssignee: editAssignee
+		createModalOpen: createModalOpen
+		createInitialStatus: createInitialStatus
+		commandPaletteOpen: commandPaletteOpen
+		commandQuery: commandQuery
+		toastMessage: toastMessage
+		filteredTasks: filteredTasks
+		backlogTasks: backlogTasks
+		inProgressTasks: inProgressTasks
+		inReviewTasks: inReviewTasks
+		doneTasks: doneTasks
+		totalCount: totalCount
+		doneCount: doneCount
+		progressPercent: progressPercent
+		filteredCommands: filteredCommands
+		router: router
+		counter: box IdCounter{ nextId: maxId + 1 }
+	}
+}
+
+def BoardStore {
+	pub fun ShowToast(self, msg: String) {
+		self.toastMessage.Set(msg)
+		_ = window.SetTimeout(2400i32, () => {
+			if self.toastMessage.Peek() == msg {
+				self.toastMessage.Set("")
+			}
+		})
+	}
+
+	pub fun ToggleTheme(self) {
+		self.theme.Update((cur: String) => {
+			if cur == "dark" { return "light" }
+			"dark"
+		})
+		self.ShowToast("Switched to ${self.theme.Peek()} mode")
+	}
+
+	pub fun SetPriorityFilter(self, prio: String) {
+		self.filterPriority.Set(prio)
+		self.router.Navigate("/${prio}")
+	}
+
+	pub fun SetTagFilter(self, tag: String) {
+		self.filterTag.Set(tag)
+	}
+
+	pub fun ClearFilters(self) {
+		reactivity.Batch(() => {
+			self.searchQuery.Set("")
+			self.filterPriority.Set("all")
+			self.filterTag.Set("all")
+		})
+		self.router.Navigate("/all")
+	}
+
+	pub fun HasActiveFilters(self) -> Bool {
+		self.searchQuery.Get().Trim().Len() > 0 || self.filterPriority.Get() != "all" || self.filterTag.Get() != "all"
+	}
+
+	pub fun OpenCreateModal(self, status: String) {
+		reactivity.Batch(() => {
+			self.createInitialStatus.Set(status)
+			self.selectedTaskId.Set(0)
+			self.commandPaletteOpen.Set(false)
+			self.createModalOpen.Set(true)
+		})
+	}
+
+	pub fun CloseCreateModal(self) {
+		self.createModalOpen.Set(false)
+	}
+
+	pub fun AddTask(self, title: String, description: String, status: String, priority: String, tag: String, assignee: String) -> I64 {
+		let trimmed = title.Trim()
+		if trimmed.Len() == 0 { return 0 }
+		let id = self.counter.nextId
+		self.counter.nextId += 1
+		let code = "LIN-${id}"
+		let cleanAssignee = if assignee.Trim().Len() > 0 { assignee.Trim().ToUpper() } else { "MG" }
+		let task = Issue{
+			id: id
+			code: code
+			title: trimmed
+			description: description.Trim()
+			status: status
+			priority: priority
+			tag: tag
+			assignee: cleanAssignee
+		}
+		self.tasks.Update((list: List[Issue]) => {
+			var out = List[Issue].New()
+			out.Push(task)
+			for i in 0..list.Len() {
+				if let .Some(item) = list.Get(i) {
+					out.Push(item)
+				}
+			}
+			out
+		})
+		self.ShowToast("Created ${code}")
+		id
+	}
+
+	pub fun SelectTask(self, id: I64) {
+		let list = self.tasks.Peek()
+		for i in 0..list.Len() {
+			if let .Some(t) = list.Get(i) {
+				if t.id == id {
+					reactivity.Batch(() => {
+						self.selectedTaskId.Set(t.id)
+						self.editTitle.Set(t.title)
+						self.editDesc.Set(t.description)
+						self.editStatus.Set(t.status)
+						self.editPriority.Set(t.priority)
+						self.editTag.Set(t.tag)
+						self.editAssignee.Set(t.assignee)
+						self.createModalOpen.Set(false)
+						self.commandPaletteOpen.Set(false)
+					})
+					return
+				}
+			}
+		}
+	}
+
+	pub fun CloseDrawer(self) {
+		self.selectedTaskId.Set(0)
+	}
+
+	pub fun SaveDrawerEdits(self) {
+		let id = self.selectedTaskId.Peek()
+		if id == 0 { return }
+		let newTitle = self.editTitle.Peek().Trim()
+		if newTitle.Len() == 0 { return }
+		let newDesc = self.editDesc.Peek().Trim()
+		let newStatus = self.editStatus.Peek()
+		let newPrio = self.editPriority.Peek()
+		let newTag = self.editTag.Peek()
+		let newAssignee = if self.editAssignee.Peek().Trim().Len() > 0 { self.editAssignee.Peek().Trim().ToUpper() } else { "MG" }
+
+		self.tasks.Update((list: List[Issue]) => {
+			var out = List[Issue].New()
+			for i in 0..list.Len() {
+				if let .Some(t) = list.Get(i) {
+					if t.id == id {
+						out.Push(Issue{
+							id: t.id
+							code: t.code
+							title: newTitle
+							description: newDesc
+							status: newStatus
+							priority: newPrio
+							tag: newTag
+							assignee: newAssignee
+						})
+					} else {
+						out.Push(t)
+					}
+				}
+			}
+			out
+		})
+		self.selectedTaskId.Set(0)
+		self.ShowToast("Saved LIN-${id}")
+	}
+
+	pub fun MoveTask(self, id: I64, targetStatus: String) {
+		self.tasks.Update((list: List[Issue]) => {
+			var out = List[Issue].New()
+			for i in 0..list.Len() {
+				if let .Some(t) = list.Get(i) {
+					if t.id == id {
+						out.Push(Issue{
+							id: t.id
+							code: t.code
+							title: t.title
+							description: t.description
+							status: targetStatus
+							priority: t.priority
+							tag: t.tag
+							assignee: t.assignee
+						})
+					} else {
+						out.Push(t)
+					}
+				}
+			}
+			out
+		})
+		self.ShowToast("Moved LIN-${id} → ${StatusLabel(targetStatus)}")
+	}
+
+	pub fun DeleteTask(self, id: I64) {
+		self.tasks.Update((list: List[Issue]) => {
+			var out = List[Issue].New()
+			for i in 0..list.Len() {
+				if let .Some(t) = list.Get(i) {
+					if t.id != id {
+						out.Push(t)
+					}
+				}
+			}
+			out
+		})
+		if self.selectedTaskId.Peek() == id {
+			self.selectedTaskId.Set(0)
+		}
+		self.ShowToast("Deleted LIN-${id}")
+	}
+
+	pub fun OpenCommandPalette(self) {
+		reactivity.Batch(() => {
+			self.commandQuery.Set("")
+			self.createModalOpen.Set(false)
+			self.commandPaletteOpen.Set(true)
+		})
+	}
+
+	pub fun ToggleCommandPalette(self) {
+		if self.commandPaletteOpen.Peek() {
+			self.commandPaletteOpen.Set(false)
+		} else {
+			self.OpenCommandPalette()
+		}
+	}
+
+	pub fun CloseAllOverlays(self) {
+		reactivity.Batch(() => {
+			self.commandPaletteOpen.Set(false)
+			self.createModalOpen.Set(false)
+			self.selectedTaskId.Set(0)
+		})
+	}
+
+	pub fun ExportMarkdown(self) {
+		let list = self.tasks.Peek()
+		var md = "# Lin Board Export\n\n"
+		for i in 0..list.Len() {
+			if let .Some(t) = list.Get(i) {
+				let boxMark = if t.status == "done" { "x" } else { " " }
+				md = """
+					${md}- [${boxMark}] **${t.code}** (${PriorityLabel(t.priority)} · ${t.tag} · ${StatusLabel(t.status)}) ${t.title}
+
+					"""
+			}
+		}
+		window.DownloadText("lin-board.md", md, "text/markdown;charset=utf-8")
+		self.ShowToast("Exported lin-board.md")
+	}
+
+	pub fun CopyTaskCode(self, id: I64) {
+		let code = "LIN-${id}"
+		window.ClipboardWriteText(code)
+		self.ShowToast("Copied ${code}")
+	}
+
+	pub fun ResetDemo(self) {
+		let fresh = SeedTasks()
+		self.counter.nextId = 109
+		reactivity.Batch(() => {
+			self.tasks.Set(fresh)
+			self.searchQuery.Set("")
+			self.filterPriority.Set("all")
+			self.filterTag.Set("all")
+			self.selectedTaskId.Set(0)
+			self.createModalOpen.Set(false)
+			self.commandPaletteOpen.Set(false)
+		})
+		self.router.Navigate("/all")
+		self.ShowToast("Workspace reset to demo data")
+	}
+
+	pub fun RunCommand(self, cmd: CommandItem) {
+		self.commandPaletteOpen.Set(false)
+		if cmd.taskId > 0 {
+			self.SelectTask(cmd.taskId)
+			return
+		}
+		if cmd.id == "new-issue" {
+			self.OpenCreateModal("backlog")
+		} else if cmd.id == "toggle-theme" {
+			self.ToggleTheme()
+		} else if cmd.id == "filter-urgent" {
+			self.SetPriorityFilter("urgent")
+		} else if cmd.id == "clear-filters" {
+			self.ClearFilters()
+		} else if cmd.id == "export-md" {
+			self.ExportMarkdown()
+		} else if cmd.id == "reset-demo" {
+			self.ResetDemo()
+		}
+	}
+}

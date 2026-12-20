@@ -1,0 +1,140 @@
+<script>
+import std.strings
+import loom.reactivity
+import web.dom
+</script>
+
+<script setup name="CreateModal" props="store: BoardStore">
+let titleField = reactivity.CreateField("", (v: String) => {
+	if v.Trim().Len() < 3 { return .Some("Title must be at least 3 characters") }
+	.None
+})
+let form = reactivity.CreateForm()
+form.Register(titleField)
+
+let descSig = reactivity.Signal.New("")
+let statusSig = reactivity.Signal.New(store.createInitialStatus.Peek())
+let prioSig = reactivity.Signal.New("high")
+let tagSig = reactivity.Signal.New("UI")
+let assigneeSig = reactivity.Signal.New("MG")
+
+let setBacklog = () => { statusSig.Set("backlog") }
+let setInProgress = () => { statusSig.Set("in_progress") }
+let setInReview = () => { statusSig.Set("in_review") }
+let setDone = () => { statusSig.Set("done") }
+
+let setUrgent = () => { prioSig.Set("urgent") }
+let setHigh = () => { prioSig.Set("high") }
+let setMedium = () => { prioSig.Set("medium") }
+let setLow = () => { prioSig.Set("low") }
+
+let setUi = () => { tagSig.Set("UI") }
+let setCore = () => { tagSig.Set("Core") }
+let setCompiler = () => { tagSig.Set("Compiler") }
+let setDocs = () => { tagSig.Set("Docs") }
+
+let onClose = () => { store.CloseCreateModal() }
+let noop = () => {}
+
+let onSubmit = () => {
+	_ = form.Submit(() => {
+		_ = store.AddTask(
+			titleField.Peek(),
+			descSig.Peek(),
+			statusSig.Peek(),
+			prioSig.Peek(),
+			tagSig.Peek(),
+			assigneeSig.Peek()
+		)
+		store.CloseCreateModal()
+	})
+}
+
+let onTitleKey = (ev: dom.Event) => {
+	if ev.key == "Escape" {
+		store.CloseCreateModal()
+	}
+}
+
+let titleError = () => {
+	if !titleField.Touched() { return "" }
+	titleField.Error() ?? ""
+}
+</script>
+
+<template>
+	<div id="create-modal-backdrop" class="overlay-backdrop modal-backdrop" :data-theme="store.theme.Get()" @click="onClose">
+		<form id="create-modal" class="modal-panel" @click.stop="noop" @submit.prevent="onSubmit">
+			<div class="modal-header">
+				<h2 class="modal-title">New Issue</h2>
+				<button id="create-close-btn" type="button" class="icon-close" aria-label="Close" @click="onClose">×</button>
+			</div>
+
+			<div class="modal-body">
+				<label class="field-label" for="create-title-input">Title</label>
+				<input
+					id="create-title-input"
+					type="text"
+					class="text-input"
+					placeholder="e.g. Add keyboard navigation to board"
+					v-model="titleField.ValueSignal()"
+					@keydown="onTitleKey"
+				/>
+				<p id="create-title-error" class="field-error" v-if="titleError().Len() > 0">{{ titleError() }}</p>
+
+				<label class="field-label" for="create-desc-input">Description</label>
+				<input
+					id="create-desc-input"
+					type="text"
+					class="text-input"
+					placeholder="Optional summary..."
+					v-model="descSig"
+				/>
+
+				<div class="field-group">
+					<span class="field-label">Status</span>
+					<div class="chip-row">
+						<button type="button" class="pill" :class-active='statusSig.Get() == "backlog"' @click="setBacklog">Backlog</button>
+						<button type="button" class="pill" :class-active='statusSig.Get() == "in_progress"' @click="setInProgress">In Progress</button>
+						<button type="button" class="pill" :class-active='statusSig.Get() == "in_review"' @click="setInReview">In Review</button>
+						<button type="button" class="pill" :class-active='statusSig.Get() == "done"' @click="setDone">Done</button>
+					</div>
+				</div>
+
+				<div class="field-group">
+					<span class="field-label">Priority</span>
+					<div class="chip-row">
+						<button type="button" class="pill prio-urgent" :class-active='prioSig.Get() == "urgent"' @click="setUrgent">Urgent</button>
+						<button type="button" class="pill prio-high" :class-active='prioSig.Get() == "high"' @click="setHigh">High</button>
+						<button type="button" class="pill prio-medium" :class-active='prioSig.Get() == "medium"' @click="setMedium">Medium</button>
+						<button type="button" class="pill prio-low" :class-active='prioSig.Get() == "low"' @click="setLow">Low</button>
+					</div>
+				</div>
+
+				<div class="field-group">
+					<span class="field-label">Tag</span>
+					<div class="chip-row">
+						<button type="button" class="pill" :class-active='tagSig.Get() == "UI"' @click="setUi">UI</button>
+						<button type="button" class="pill" :class-active='tagSig.Get() == "Core"' @click="setCore">Core</button>
+						<button type="button" class="pill" :class-active='tagSig.Get() == "Compiler"' @click="setCompiler">Compiler</button>
+						<button type="button" class="pill" :class-active='tagSig.Get() == "Docs"' @click="setDocs">Docs</button>
+					</div>
+				</div>
+
+				<label class="field-label" for="create-assignee-input">Assignee</label>
+				<input
+					id="create-assignee-input"
+					type="text"
+					class="text-input"
+					placeholder="MG"
+					v-model="assigneeSig"
+				/>
+			</div>
+
+			<div class="modal-footer">
+				<button type="button" class="btn btn-ghost" @click="onClose">Cancel</button>
+				<button id="create-submit-btn" type="submit" class="btn btn-primary">Create Issue</button>
+			</div>
+		</form>
+	</div>
+</template>

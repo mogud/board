@@ -1,0 +1,66 @@
+//! Entrypoint and Portal overlays for `board` (Linear-inspired Kanban built with Lin + Loom).
+
+import loom
+import web.dom
+
+unsafe var activeStore: ?BoardStore = .None
+
+pub fun BoardOverlays(store: BoardStore) -> loom.View {
+	let drawerPortal = loom.ShowWhen(() => store.selectedTaskId.Get() > 0, () => { loom.Portal(dom.DocumentBody(), () => TaskDrawer(store)) })
+	let createPortal = loom.ShowWhen(() => store.createModalOpen.Get(), () => { loom.Portal(dom.DocumentBody(), () => CreateModal(store)) })
+	let palettePortal = loom.ShowWhen(() => store.commandPaletteOpen.Get(), () => { loom.Portal(dom.DocumentBody(), () => CommandPalette(store)) })
+
+	var views = List[loom.View].New()
+	views.Push(drawerPortal)
+	views.Push(createPortal)
+	views.Push(palettePortal)
+	loom.Fragment(views)
+}
+
+pub fun MountBoardApp(container: dom.NodeId) -> loom.MountHandle {
+	loom.Mount(container, () => {
+		let store = CreateBoardStore()
+		unsafe {
+			activeStore = .Some(store)
+		}
+		BoardApp(store)
+	})
+}
+
+pub fun RenderBoardSsr() -> String {
+	loom.RenderToString(() => {
+		let store = CreateBoardStore()
+		BoardApp(store)
+	})
+}
+
+@Export("Mount")
+pub fun Mount() -> I32 {
+	let container = dom.QuerySelector("#app") ?? dom.DocumentBody()
+	_ = MountBoardApp(container)
+	0i32
+}
+
+@Export("TogglePalette")
+pub fun TogglePalette() -> I32 {
+	unsafe {
+		if let .Some(store) = activeStore {
+			store.ToggleCommandPalette()
+		}
+	}
+	0i32
+}
+
+@Export("CloseOverlays")
+pub fun CloseOverlays() -> I32 {
+	unsafe {
+		if let .Some(store) = activeStore {
+			store.CloseAllOverlays()
+		}
+	}
+	0i32
+}
+
+pub fun Main() -> I32 {
+	0i32
+}

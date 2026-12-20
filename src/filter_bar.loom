@@ -1,0 +1,42 @@
+<script setup name="FilterBar" props="store: BoardStore">
+let setPrioAll = () => { store.SetPriorityFilter("all") }
+let setPrioUrgent = () => { store.SetPriorityFilter("urgent") }
+let setPrioHigh = () => { store.SetPriorityFilter("high") }
+let setPrioMedium = () => { store.SetPriorityFilter("medium") }
+let setPrioLow = () => { store.SetPriorityFilter("low") }
+
+let setTagAll = () => { store.SetTagFilter("all") }
+let setTagUi = () => { store.SetTagFilter("UI") }
+let setTagCore = () => { store.SetTagFilter("Core") }
+let setTagCompiler = () => { store.SetTagFilter("Compiler") }
+let setTagDocs = () => { store.SetTagFilter("Docs") }
+
+let onClear = () => { store.ClearFilters() }
+</script>
+
+<template>
+	<section id="filter-bar" class="filter-bar">
+		<div class="filter-group">
+			<span class="filter-label">Priority</span>
+			<button id="prio-all" type="button" class="pill" :class-active='store.filterPriority.Get() == "all"' @click="setPrioAll">All</button>
+			<button id="prio-urgent" type="button" class="pill prio-urgent" :class-active='store.filterPriority.Get() == "urgent"' @click="setPrioUrgent">Urgent</button>
+			<button id="prio-high" type="button" class="pill prio-high" :class-active='store.filterPriority.Get() == "high"' @click="setPrioHigh">High</button>
+			<button id="prio-medium" type="button" class="pill prio-medium" :class-active='store.filterPriority.Get() == "medium"' @click="setPrioMedium">Medium</button>
+			<button id="prio-low" type="button" class="pill prio-low" :class-active='store.filterPriority.Get() == "low"' @click="setPrioLow">Low</button>
+		</div>
+
+		<div class="filter-group">
+			<span class="filter-label">Tag</span>
+			<button id="tag-all" type="button" class="pill" :class-active='store.filterTag.Get() == "all"' @click="setTagAll">All</button>
+			<button id="tag-ui" type="button" class="pill" :class-active='store.filterTag.Get() == "UI"' @click="setTagUi">UI</button>
+			<button id="tag-core" type="button" class="pill" :class-active='store.filterTag.Get() == "Core"' @click="setTagCore">Core</button>
+			<button id="tag-compiler" type="button" class="pill" :class-active='store.filterTag.Get() == "Compiler"' @click="setTagCompiler">Compiler</button>
+			<button id="tag-docs" type="button" class="pill" :class-active='store.filterTag.Get() == "Docs"' @click="setTagDocs">Docs</button>
+		</div>
+
+		<div class="filter-meta">
+			<span id="visible-count" class="visible-count">Showing {{ store.filteredTasks.Get().Len() }} of {{ store.totalCount.Get() }}</span>
+			<button id="clear-filters-btn" type="button" class="btn-link" v-if="store.HasActiveFilters()" @click="onClear">Clear filters</button>
+		</div>
+	</section>
+</template>
