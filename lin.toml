@@ -1,7 +1,7 @@
 [package]
 name = "board"
 version = "0.1.0"
-lin = ">=0.19.1"
+lin = ">=0.19.2"
 entry = "src"
 description = "Linear-inspired Kanban board showcasing Lin's zero-VDOM reactive web stack (Loom + Web)."
 description_zh = "类 Linear 风格的现代任务看板，展示 Lin 零 VDOM 响应式 Web 前端能力（Loom + Web）。"

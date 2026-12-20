@@ -1,8 +1,12 @@
 # board
 
-A Linear / Raycast-inspired Kanban board built 100% with [Lin](https://github.com/linlang-dev/lin), [`lin-community/loom`](https://github.com/lin-community/loom) (`.loom` Single-File Components), and [`lin-community/web`](https://github.com/lin-community/web) — compiled to zero-dependency browser JavaScript via `lin build --target js-none`.
+A Linear / Raycast-inspired Kanban board built 100% with [Lin](https://github.com/linlang-dev/lin) (`0.19.2+`), [`lin-community/loom`](https://github.com/lin-community/loom) (`.loom` Single-File Components), and [`lin-community/web`](https://github.com/lin-community/web) — compiled to zero-dependency browser JavaScript via `lin build --target js-none`.
 
-一款基于 [Lin](https://github.com/linlang-dev/lin)、[`lin-community/loom`](https://github.com/lin-community/loom)（`.loom` 单文件组件）与 [`lin-community/web`](https://github.com/lin-community/web) 构建的类 Linear / Raycast 风格现代任务看板，通过 `lin build --target js-none` 编译为零依赖静态前端应用。
+一款基于 [Lin](https://github.com/linlang-dev/lin)（`0.19.2+`）、[`lin-community/loom`](https://github.com/lin-community/loom)（`.loom` 单文件组件）与 [`lin-community/web`](https://github.com/lin-community/web) 构建的类 Linear / Raycast 风格现代任务看板，通过 `lin build --target js-none` 编译为零依赖静态前端应用。
+
+**Live Demo / 在线体验**: https://mogud.github.io/board/
+
+![Lin Board Preview](assets/preview.png)
 
 ## Highlights
 
