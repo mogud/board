@@ -1,6 +1,9 @@
 set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
-lin := env("LIN_BIN", "lin")
+ext := if os() == "windows" { ".exe" } else { "" }
+lin_home := env("LIN_HOME", home_directory() / ".lin")
+shim_lin := lin_home / "bin" / ("lin" + ext)
+lin := env("LIN_BIN", if path_exists(shim_lin) == "true" { shim_lin } else { "lin" })
 
 default:
     @just --list

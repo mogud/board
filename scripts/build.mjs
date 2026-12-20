@@ -2,13 +2,32 @@
 // Compiles .loom SFCs, builds dist/board.mjs (--target js-none), and stages dist/lin-web.mjs for static hosting.
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
-const linBin = process.env.LIN_BIN || 'lin';
+
+function resolveLinBin() {
+	if (process.env.LIN_BIN) return process.env.LIN_BIN;
+	const ext = process.platform === 'win32' ? '.exe' : '';
+	const linHome = process.env.LIN_HOME || path.join(os.homedir(), '.lin');
+	const defaultFile = path.join(linHome, 'default_toolchain');
+	if (fs.existsSync(defaultFile)) {
+		const ver = fs.readFileSync(defaultFile, 'utf8').trim();
+		if (ver) {
+			const tcBin = path.join(linHome, 'toolchains', ver, 'bin', `lin${ext}`);
+			if (fs.existsSync(tcBin)) return tcBin;
+		}
+	}
+	const shimBin = path.join(linHome, 'bin', `lin${ext}`);
+	if (fs.existsSync(shimBin)) return shimBin;
+	return `lin${ext}`;
+}
+
+const linBin = resolveLinBin();
 
 function runLin(args) {
 	execFileSync(linBin, args, { cwd: rootDir, stdio: 'inherit' });
