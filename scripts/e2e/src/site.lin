@@ -1,0 +1,70 @@
+//! Serve only the built site on a fresh loopback port. Keep the user's
+//! localStorage and the interactive preview entirely separate from this run.
+import std.fs
+import std.http
+import std.net
+import std.strings
+
+fun ReadFile(name: String) -> String {
+	match fs.ReadText(name) {
+		.Ok(content) => content
+		.Err(e) => panic e.ToString()
+	}
+}
+
+fun Assets() -> Map[String, String] {
+	let types: Map[String, String] = ["index.html": "text/html; charset=utf-8", "styles.css": "text/css; charset=utf-8", "board.mjs": "application/javascript", "lin-mount.mjs": "application/javascript", "lin-web.mjs": "application/javascript", "assets/fonts/InterVariable.woff2": "font/woff2"]
+	let pages: Map[String, String] = [:]
+	for file, mime in types {
+		let body = ReadFile("dist/" + file)
+		if file.EndsWith(".mjs") && (body.Contains("__boardMod") || body.Contains("__boardBridge")) {
+			panic ("Unexpected Board global in " + file)
+		}
+		let response = http.Response.Ok(body)
+		response.headers.Set("Content-Type", mime)
+		response.headers.Set("Cache-Control", "no-store")
+		pages.Set("/" + file, response.Format())
+	}
+	pages
+}
+
+fun ServeAsset(stream: net.TcpStream, pages: Map[String, String]) {
+	var conn = stream
+	defer {
+		conn.Close()
+	}
+	conn.SetReadTimeoutMs(3000)
+	conn.SetWriteTimeoutMs(5000)
+	var request = ""
+	for !request.Contains("\r\n\r\n") {
+		let part = conn.Recv(8192) ?? ""
+		if part == "" || request.Len() > 16384 { return }
+		request += part
+	}
+	if let .Ok(req) = http.ParseRequest(request) {
+		let path = if req.path == "/" { "/index.html" } else { req.path }
+		let data = pages.Get(path) ?? http.Response.NotFound("Not found").Format()
+		var sent = 0
+		for sent < data.Len() {
+			let n = conn.Send(data.Slice(sent, data.Len())) ?? 0
+			if n == 0 { return }
+			sent += n
+		}
+	}
+}
+
+fun ServeSite(listener: net.TcpListener, pages: Map[String, String], stop: Channel[Bool]) {
+	for {
+		match listener.Accept() {
+			.Err(_) => return
+			.Ok(client) => {
+				if let .Ok(_) = stop.TryRecv() {
+					var done = client
+					done.Close()
+					return
+				}
+				_ = spawn ServeAsset(client, pages)
+			}
+		}
+	}
+}

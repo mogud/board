@@ -24,16 +24,11 @@ let setCore = () => { store.editTag.Set("Core") }
 let setCompiler = () => { store.editTag.Set("Compiler") }
 let setDocs = () => { store.editTag.Set("Docs") }
 
-let onTitleKey = (ev: dom.Event) => {
-	if ev.key == "Escape" {
-		store.CloseDrawer()
-	}
-}
 </script>
 
 <template>
 	<div id="drawer-backdrop" class="overlay-backdrop drawer-backdrop" :data-theme="store.theme.Get()" @click="onClose">
-		<aside id="task-drawer" class="drawer-panel" @click.stop="noop">
+		<aside id="task-drawer" class="drawer-panel" role="dialog" aria-modal="true" aria-label="Edit issue" data-loom="task_drawer" @click.stop="noop">
 			<div class="drawer-header">
 				<div class="drawer-id-row">
 					<span id="drawer-code" class="drawer-code">LIN-{{ store.selectedTaskId.Get() }}</span>
@@ -49,7 +44,6 @@ let onTitleKey = (ev: dom.Event) => {
 					type="text"
 					class="text-input"
 					v-model="store.editTitle"
-					@keydown="onTitleKey"
 				/>
 
 				<label class="field-label" for="drawer-desc-input">Description</label>

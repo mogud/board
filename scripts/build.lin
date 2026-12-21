@@ -1,0 +1,123 @@
+//! Run from the Board root with Lin 0.19.2. Loom owns the SFC compiler,
+//! Web owns the browser glue, and this tool stages a self-contained site.
+import std.fs
+import std.io
+import std.os
+import std.process
+import std.strings
+
+const VERSION = "0.19.2"
+
+fun LinBin() -> String {
+	if let .Some(bin) = os.LookupEnv("LIN_BIN") {
+		return bin
+	}
+	let user = os.Env(if BuildTarget.OS == .Windows { "USERPROFILE" } else { "HOME" })
+	let home = os.LookupEnv("LIN_HOME") ?? "${user}/.lin"
+	let exe = if BuildTarget.OS == .Windows { "lin.exe" } else { "lin" }
+	let pinned = "${home}/toolchains/${VERSION}/bin/${exe}"
+	if fs.Exists(pinned) { return pinned }
+	let shim = "${home}/bin/${exe}"
+	if fs.Exists(shim) { return shim }
+	exe
+}
+
+fun Run(cmd: process.Command, label: String) -> Unit ! io.IoError {
+	let code = try cmd.Status()
+	if code != 0 {
+		return .Err(io.IoError.New(.Other, "${label} exited with status ${code}"))
+	}
+	.Ok(.())
+}
+
+fun GeneratedFiles(dir: String, var files: List[String]) -> Unit ! io.IoError {
+	let entries = try fs.ListEntries(dir)
+	for name in entries {
+		if name == ".lin" || name == ".git" || name == "dist" || name == "node_modules" {
+			continue
+		}
+		let path = "${dir}/${name}"
+		if fs.IsDirectory(path) {
+			try GeneratedFiles(path, var files)
+		} else if name.EndsWith(".loom") {
+			files.Push(path.Slice(0, path.Len() - 5) + ".lin")
+		}
+	}
+	.Ok(.())
+}
+
+fun Copy(from: String, to: String) -> Unit ! io.IoError {
+	let content = try fs.ReadText(from)
+	try fs.WriteText(to, content)
+	Println("[build] staged ${to}")
+	.Ok(.())
+}
+
+fun Build() -> Unit ! io.IoError {
+	if !fs.Exists("src/board_app.loom") {
+		return .Err(io.IoError.New(.NotFound, "Run this tool from the Board root"))
+	}
+	let lin = LinBin()
+	var version = process.Command.New(lin)
+	version.Arg("version")
+	let info = try version.Output()
+	let line = info.stdout.Trim()
+	let expected = "lin ${VERSION}"
+	if !info.Success() || line != expected && !line.StartsWith(expected + " ") {
+		return .Err(io.IoError.New(.Other, "Expected ${expected}, got ${line}. Check LIN_BIN. ${info.stderr}"))
+	}
+
+	let loomcPath = ".lin/deps/loom/scripts/loomc.mjs"
+	if !fs.Exists(loomcPath) {
+		var fetch = process.Command.New(lin)
+		fetch.Arg("update")
+		try Run(fetch, "lin update")
+	}
+
+	var compiler = process.Command.New("node")
+	compiler.Arg(loomcPath)
+	compiler.Arg("src")
+	try Run(compiler, "loomc")
+
+	// Format only the generated files, leaving handwritten sources untouched.
+	var generated: List[String] = []
+	try GeneratedFiles("src", var generated)
+	if generated.Len() > 0 {
+		var fmt = process.Command.New(lin)
+		fmt.Arg("fmt")
+		fmt.Arg("-w")
+		for file in generated {
+			fmt.Arg(file)
+		}
+		try Run(fmt, "lin fmt")
+	}
+
+	try fs.EnsureDir("dist/assets/fonts")
+	var build = process.Command.New(lin)
+	build.Arg("build")
+	build.Arg("--target")
+	build.Arg("js-none")
+	build.Arg("--sourcemap")
+	build.Arg("-o")
+	build.Arg("dist/board.mjs")
+	try Run(build, "lin build")
+
+	try Copy(".lin/deps/web/bridge/lin-web.mjs", "dist/lin-web.mjs")
+	try Copy(".lin/deps/web/bridge/lin-mount.mjs", "dist/lin-mount.mjs")
+	try Copy("styles.css", "dist/styles.css")
+	try Copy("assets/fonts/InterVariable.woff2", "dist/assets/fonts/InterVariable.woff2")
+	try Copy("assets/fonts/Inter-LICENSE.txt", "dist/assets/fonts/Inter-LICENSE.txt")
+	let html = try fs.ReadText("index.html")
+	fs.WriteText("dist/index.html", html.Replace("./dist/", "./"))
+}
+
+pub fun Main() -> I32 {
+	if let .Err(e) = Build() {
+		os.WriteStderr("""
+			[build] ${e.ToString()}
+
+			""")
+		return 1
+	}
+	0
+}

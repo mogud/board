@@ -7,7 +7,7 @@ reactivity.Provide(store.themeCtx, store.theme)
 </script>
 
 <template>
-	<div id="board-root" class="board-shell" :data-theme="store.theme.Get()">
+	<div id="board-root" class="board-shell" data-loom="board_app" :data-theme="store.theme.Get()" :class-inspecting="store.inspector.open.Get()" :class-reading="store.inspector.sourceOpen.Get() && store.inspector.open.Get()">
 		<TopBar :store="store" />
 		<FilterBar :store="store" />
 
@@ -18,11 +18,12 @@ reactivity.Provide(store.themeCtx, store.theme)
 			<KanbanColumn :store="store" status="done" title="Done" :tasksComp="store.doneTasks" />
 		</main>
 
-		<div id="toast-bar" class="toast-bar" v-if="store.toastMessage.Get().Len() > 0">
+		<div id="toast-bar" role="status" class="toast-bar" v-if="store.toastMessage.Get().Len() > 0">
 			<span class="toast-dot"></span>
 			<span>{{ store.toastMessage.Get() }}</span>
 		</div>
 
+		<InspectorPanel v-if="store.inspector.open.Get()" :inspector="store.inspector" />
 		<BoardOverlays :store="store" />
 	</div>
 </template>

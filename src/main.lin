@@ -1,28 +1,53 @@
 //! Entrypoint and Portal overlays for `board` (Linear-inspired Kanban built with Lin + Loom).
 
 import loom
+import loom.reactivity
+import std.strings
 import web.dom
 
-unsafe var activeStore: ?BoardStore = .None
+fun Dialog(show: () -> Bool, render: () -> loom.View, focus: String) -> loom.View {
+	loom.ShowWhen(show, () => loom.Portal(dom.DocumentBody(), () => loom.DialogFocus(render(), focus)))
+}
 
 pub fun BoardOverlays(store: BoardStore) -> loom.View {
-	let drawerPortal = loom.ShowWhen(() => store.selectedTaskId.Get() > 0, () => { loom.Portal(dom.DocumentBody(), () => TaskDrawer(store)) })
-	let createPortal = loom.ShowWhen(() => store.createModalOpen.Get(), () => { loom.Portal(dom.DocumentBody(), () => CreateModal(store)) })
-	let palettePortal = loom.ShowWhen(() => store.commandPaletteOpen.Get(), () => { loom.Portal(dom.DocumentBody(), () => CommandPalette(store)) })
-
 	var views = List[loom.View].New()
-	views.Push(drawerPortal)
-	views.Push(createPortal)
-	views.Push(palettePortal)
+	views.Push(Dialog(() => store.selectedTaskId.Get() > 0, () => TaskDrawer(store), "#drawer-title-input"))
+	views.Push(Dialog(() => store.createModalOpen.Get(), () => CreateModal(store), "#create-title-input"))
+	views.Push(Dialog(() => store.commandPaletteOpen.Get(), () => CommandPalette(store), "#palette-input"))
 	loom.Fragment(views)
+}
+
+fun BindBoardKeys(store: BoardStore) {
+	loom.ListenScoped(dom.DocumentBody(), "keydown", (ev: dom.Event) => {
+		if ev.isComposing || dom.DefaultPrevented() { return }
+		if ev.key == "Escape" {
+			if store.drag.id != 0 {
+				CancelDrag(store.drag)
+			} else if store.commandPaletteOpen.Peek() {
+				store.commandPaletteOpen.Set(false)
+			} else if store.createModalOpen.Peek() || store.selectedTaskId.Peek() > 0 {
+				store.CloseAllOverlays()
+			} else if store.inspector.open.Peek() {
+				store.inspector.open.Set(false)
+			} else {
+				return
+			}
+			dom.PreventDefault()
+		} else if (ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.ToLower() == "k" {
+			dom.PreventDefault()
+			if !ev.repeat {
+				CancelDrag(store.drag)
+				store.ToggleCommandPalette()
+			}
+		}
+	})
+	reactivity.OnCleanup(() => CancelDrag(store.drag))
 }
 
 pub fun MountBoardApp(container: dom.NodeId) -> loom.MountHandle {
 	loom.Mount(container, () => {
 		let store = CreateBoardStore()
-		unsafe {
-			activeStore = .Some(store)
-		}
+		BindBoardKeys(store)
 		BoardApp(store)
 	})
 }
@@ -38,26 +63,6 @@ pub fun RenderBoardSsr() -> String {
 pub fun Mount() -> I32 {
 	let container = dom.QuerySelector("#app") ?? dom.DocumentBody()
 	_ = MountBoardApp(container)
-	0i32
-}
-
-@Export("TogglePalette")
-pub fun TogglePalette() -> I32 {
-	unsafe {
-		if let .Some(store) = activeStore {
-			store.ToggleCommandPalette()
-		}
-	}
-	0i32
-}
-
-@Export("CloseOverlays")
-pub fun CloseOverlays() -> I32 {
-	unsafe {
-		if let .Some(store) = activeStore {
-			store.CloseAllOverlays()
-		}
-	}
 	0i32
 }
 

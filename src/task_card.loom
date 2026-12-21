@@ -1,11 +1,16 @@
 <script>
 import loom.reactivity
+import web.dom
 </script>
 
 <script setup name="TaskCard" props="store: BoardStore, taskSig: reactivity.Signal[Issue]">
 let taskId = taskSig.Peek().id
+reactivity.OnCleanup(() => {
+	if store.drag.id == taskId { CancelDrag(store.drag) }
+})
 
-let onOpen = () => {
+let onOpen = (ev: dom.Event) => {
+	if store.drag.suppressClick && ev.pointerType != "" { return }
 	store.SelectTask(taskId)
 }
 
@@ -24,48 +29,52 @@ let canMoveNext = () => taskSig.Get().status != "done"
 </script>
 
 <template>
-	<article
-		:id='"task-card-${taskId}"'
-		class="task-card"
-		:class-selected="store.selectedTaskId.Get() == taskId"
-		@click="onOpen"
-	>
-		<div class="card-top">
-			<span class="card-code">{{ taskSig.Get().code }}</span>
-			<span
-				class="priority-badge"
-				:class-p-urgent='taskSig.Get().priority == "urgent"'
-				:class-p-high='taskSig.Get().priority == "high"'
-				:class-p-medium='taskSig.Get().priority == "medium"'
-				:class-p-low='taskSig.Get().priority == "low"'
-			>{{ PriorityLabel(taskSig.Get().priority) }}</span>
-		</div>
-
-		<h3 class="card-title">{{ taskSig.Get().title }}</h3>
-
-		<p class="card-desc" v-if="taskSig.Get().description.Len() > 0">{{ taskSig.Get().description }}</p>
-
-		<div class="card-footer">
-			<div class="card-tags">
-				<span class="tag-chip">{{ taskSig.Get().tag }}</span>
-				<span class="avatar-chip">{{ taskSig.Get().assignee }}</span>
+	<div class="task-slot" :data-task="taskId" data-loom="task_card">
+		<article
+			:id='"task-card-${taskId}"'
+			class="task-card"
+			:class-selected="store.selectedTaskId.Get() == taskId"
+			@pointerdown="BeginDrag(store, taskId, ev)"
+			@keydown="CardKey(store, taskSig.Peek(), ev)"
+			@click="onOpen"
+		>
+			<div class="card-top">
+				<span class="card-code"><span class="drag-grip" aria-hidden="true" title="Drag to move" @touchstart="dom.PreventDefault()"></span>{{ taskSig.Get().code }}</span>
+				<span
+					class="priority-badge"
+					:class-p-urgent='taskSig.Get().priority == "urgent"'
+					:class-p-high='taskSig.Get().priority == "high"'
+					:class-p-medium='taskSig.Get().priority == "medium"'
+					:class-p-low='taskSig.Get().priority == "low"'
+				>{{ PriorityLabel(taskSig.Get().priority) }}</span>
 			</div>
-			<div class="card-moves">
-				<button
-					type="button"
-					class="move-btn"
-					aria-label="Move left"
-					:disabled="!canMovePrev()"
-					@click.stop="onMovePrev"
-				>←</button>
-				<button
-					type="button"
-					class="move-btn"
-					aria-label="Move right"
-					:disabled="!canMoveNext()"
-					@click.stop="onMoveNext"
-				>→</button>
+
+			<h3 class="card-title"><button type="button" class="open-issue" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown" title="Open issue · Alt + arrows to move">{{ taskSig.Get().title }}</button></h3>
+
+			<p class="card-desc" v-if="taskSig.Get().description.Len() > 0">{{ taskSig.Get().description }}</p>
+
+			<div class="card-footer">
+				<div class="card-tags">
+					<span class="tag-chip">{{ taskSig.Get().tag }}</span>
+					<span class="avatar-chip">{{ taskSig.Get().assignee }}</span>
+				</div>
+				<div class="card-moves">
+					<button
+						type="button"
+						class="move-btn"
+						aria-label="Move left"
+						:disabled="!canMovePrev()"
+						@click.stop="onMovePrev"
+					>←</button>
+					<button
+						type="button"
+						class="move-btn"
+						aria-label="Move right"
+						:disabled="!canMoveNext()"
+						@click.stop="onMoveNext"
+					>→</button>
+				</div>
 			</div>
-		</div>
-	</article>
+		</article>
+	</div>
 </template>

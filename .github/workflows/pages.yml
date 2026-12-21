@@ -27,27 +27,23 @@ jobs:
       - name: Install Lin
         shell: bash
         run: |
-          LIN_NO_MODIFY_PATH=1 curl -fsSL https://linlang-dev.github.io/lin/install.sh | sh
+          curl -fsSL https://linlang-dev.github.io/lin/install.sh | LIN_VERSION=0.19.2 LIN_NO_MODIFY_PATH=1 sh
           echo "$HOME/.lin/bin" >> "$GITHUB_PATH"
+
+      - name: Build static site
+        run: lin run scripts/build.lin
 
       - name: Verify tests
         shell: bash
         run: |
+          lin fmt --check src scripts
+          lin check scripts/build.lin --deny-warnings
           lin check --deny-warnings
-          "$HOME/.lin/bin/lin" test --no-cache
-
-      - name: Build static site
-        run: node scripts/build.mjs
-
-      - name: Stage Pages artifact
-        run: |
-          mkdir -p _site/dist
-          cp index.html styles.css _site/
-          cp dist/board.mjs dist/board.mjs.map dist/lin-web.mjs _site/dist/
+          lin test --no-cache
 
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: _site
+          path: dist
 
   deploy:
     needs: build

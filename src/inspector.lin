@@ -1,0 +1,131 @@
+//! The inspector reads counters after the outer effect flush. Updating the
+//! number labels directly avoids creating more measured Signal/Effect work.
+
+import core.embed
+import loom
+import loom.reactivity
+import std.strings
+import web.dom
+
+@Embed("*.loom")
+const SOURCES: embed.FS
+
+struct Inspector {
+	open: reactivity.Signal[Bool]
+	sourceOpen: reactivity.Signal[Bool]
+	file: reactivity.Signal[String]
+	follow: reactivity.Signal[Bool]
+	base: ^Baseline
+}
+
+fun NewInspector() -> Inspector {
+	Inspector{
+		open: reactivity.Signal.New(false)
+		sourceOpen: reactivity.Signal.New(false)
+		file: reactivity.Signal.New("task_card")
+		follow: reactivity.Signal.New(true)
+		base: box Baseline{
+			nodes: loom.KeyedNodeStats()
+			writes: reactivity.SignalWriteCount()
+			runs: reactivity.EffectRunCount()
+		}
+	}
+}
+
+def Inspector {
+	fun Refresh(self) {
+		if self.open.Peek() {
+			ReadMetrics(self.base)
+		}
+	}
+
+	fun Toggle(self) {
+		self.open.Set(!self.open.Peek())
+	}
+
+	fun SelectFile(self, name: String) {
+		if name == "" || !SOURCES.Has("${name}.loom") { return }
+		if self.file.Peek() != name {
+			self.file.Set(name)
+			if let .Some(code) = dom.GetElementById("component-source") {
+				dom.ScrollTo(code, 0.0, 0.0)
+			}
+		}
+	}
+
+	fun Source(self) -> String {
+		let file = self.file.Get()
+		if let .Some(bytes) = SOURCES.Get("${file}.loom") {
+			return String.FromBytes(bytes)
+		}
+		"Source unavailable"
+	}
+
+	fun LineNumbers(self) -> String {
+		let lines = self.Source().Split("\n")
+		var out = StringBuilder.New()
+		for i in 0..lines.Len() {
+			if i == lines.Len() - 1 && lines.Get(i) == .Some("") { break }
+			out.Append("""
+				${i + 1}
+
+				""")
+		}
+		out.Build()
+	}
+
+	fun FollowTarget(self, target: dom.NodeId) {
+		if !self.follow.Peek() { return }
+		var node = target
+		for node.IsValid() {
+			if let .Some(name) = dom.GetAttr(node, "data-loom") {
+				self.SelectFile(name)
+				return
+			}
+			node = dom.ParentNode(node) ?? dom.NodeId.Invalid()
+		}
+	}
+}
+
+struct Baseline {
+	nodes: loom.KeyedStats
+	writes: I64 = 0
+	runs: I64 = 0
+}
+
+fun SetMetric(name: String, value: I64) {
+	if let .Some(node) = dom.GetElementById("metric-${name}") {
+		let label = "${value}"
+		if dom.GetText(node) != label {
+			dom.SetText(dom.FirstChild(node) ?? node, label)
+		}
+	}
+}
+
+fun ReadMetrics(base: ^Baseline) {
+	let k = loom.KeyedNodeStats()
+	SetMetric("created", k.mounted - base.nodes.mounted)
+	SetMetric("reused", k.reused - base.nodes.reused)
+	SetMetric("moved", k.moved - base.nodes.moved)
+	SetMetric("removed", k.removed - base.nodes.removed)
+	SetMetric("writes", reactivity.SignalWriteCount() - base.writes)
+	SetMetric("runs", reactivity.EffectRunCount() - base.runs)
+	SetMetric("nodes", dom.ActiveNodeCount())
+	SetMetric("effects", reactivity.ActiveEffectCount())
+	SetMetric("scopes", reactivity.ActiveScopeCount())
+	SetMetric("listeners", dom.ActiveListenerCount())
+}
+
+fun ResetMetrics(base: ^Baseline) {
+	base.nodes = loom.KeyedNodeStats()
+	base.writes = reactivity.SignalWriteCount()
+	base.runs = reactivity.EffectRunCount()
+	ReadMetrics(base)
+}
+
+fun WatchInspector(inspector: Inspector) {
+	reactivity.OnAfterFlush(() => inspector.Refresh())
+	let inspect = (ev: dom.Event) => inspector.FollowTarget(ev.target)
+	loom.ListenScoped(dom.DocumentBody(), "pointerdown", inspect)
+	loom.ListenScoped(dom.DocumentBody(), "focusin", inspect)
+}

@@ -1,0 +1,154 @@
+//! Board expectations are expressed against the rendered DOM, with no app hooks.
+import std.strings
+
+fun Metric(b: ^Browser, name: String) -> I64 {
+	let value = Text(b, "#metric-" + name)
+	I64.Parse(value) ?? -1
+}
+
+fun Order(b: ^Browser, column: String, expected: String) {
+	let query = Selector(b, "#col-" + column + " .task-slot")
+	let nodes = Items(Call(b, "DOM.querySelectorAll", query).Get("nodeIds"))
+	var order = ""
+	for id in nodes {
+		if order != "" {
+			order += " "
+		}
+		order += Attribute(b, Int(id), "data-task")
+	}
+	Equal(order, expected, column + " order")
+}
+
+fun Typography(b: ^Browser, url: String) {
+	for css in [".card-code", ".open-issue", ".card-desc", "#export-btn", "#search-input"] {
+		Wait("Inter Variable on " + css, () => {
+			let fonts = Call(b, "CSS.getPlatformFontsForNode", Target(b, css))
+			var found = false
+			for font in Items(fonts.Get("fonts")) {
+				if Str(font.Get("familyName")).StartsWith("Inter") && font.Get("isCustomFont").Stringify() == "true" {
+					found = true
+				}
+			}
+			found
+		})
+	}
+	Check(b.fonts.Len() == 1, "Expected a single local font request")
+	Equal(b.fonts[0], url + "assets/fonts/InterVariable.woff2", "Font URL")
+}
+
+fun Live(b: ^Browser) -> String {
+	var counts = ""
+	for key in ["nodes", "effects", "scopes", "listeners"] {
+		let count = Metric(b, key)
+		Check(count > 0, "Invalid active count for " + key)
+		counts += " ${count}"
+	}
+	counts
+}
+
+fun CheckLifecycle(b: ^Browser) {
+	let initial = Live(b)
+	for i in 0..3 {
+		Click(b, "#prio-urgent")
+		Click(b, "#prio-all")
+		Click(b, "#new-issue-btn")
+		Click(b, "#create-close-btn")
+		Click(b, "#cmd-palette-btn")
+		Key(b, "Escape", 0)
+		Click(b, "#source-toggle")
+		Click(b, "#source-toggle")
+		Equal(Live(b), initial, "Resources after cycle ${i + 1}")
+	}
+}
+
+fun Desktop(b: ^Browser, url: String) {
+	Check(Find(b, "script:not([src])") == 0, "Unexpected inline script")
+	Typography(b, url)
+	Println("[e2e] Local font and static entry passed")
+	Click(b, "#inspect-btn")
+	WaitFor(b, "#metric-created")
+	Check(Metric(b, "created") == 8, "Initial keyed mount count")
+	CheckLifecycle(b)
+	let listeners = Metric(b, "listeners")
+	Click(b, "#metrics-reset")
+	let original = Int(Describe(b, Node(b, "#task-card-104")).Get("backendNodeId"))
+	Drag(b, 104, "#task-card-103", 10)
+	WaitFor(b, "[data-task='103'].drop-here")
+	Check(Metric(b, "listeners") == listeners + 4, "Missing drag listeners")
+	Order(b, "in_review", "103 104")
+	Drop(b)
+	AtRest(b, 104)
+	Order(b, "in_review", "104 103")
+	let current = Int(Describe(b, Node(b, "#task-card-104")).Get("backendNodeId"))
+	Check(original > 0 && original == current, "Reordering recreated LIN-104")
+	Check(Metric(b, "listeners") == listeners, "Drag listeners not released")
+	Check(Metric(b, "created") == 0 && Metric(b, "reused") == 8 && Metric(b, "moved") == 1 && Metric(b, "removed") == 0, "Expected keyed counters 0 / 8 / 1 / 0")
+	Check(Metric(b, "writes") > 0 && Metric(b, "runs") > 0, "Reactivity counters stayed at zero")
+	Println("[e2e] Same-column drag reused all 8 cards and moved one")
+	Drag(b, 103, "#task-card-102", 10)
+	WaitFor(b, "[data-task='102'].drop-here")
+	Drop(b)
+	AtRest(b, 103)
+	Order(b, "done", "101 103 102")
+	Check(Text(b, "title").Contains("3/8"), "Completion not reflected in title")
+	Check(Metric(b, "created") == 1 && Metric(b, "removed") == 1, "Cross-column mount counts")
+
+	Drag(b, 101, "#col-backlog", 92)
+	WaitFor(b, "#col-backlog.drop-here")
+	Key(b, "Escape", 0)
+	Drop(b)
+	Drag(b, 101, "#search-input", 20)
+	Drop(b)
+	Order(b, "done", "101 103 102")
+	Load(b, "")
+	Order(b, "done", "101 103 102")
+	Order(b, "in_review", "104")
+
+	Click(b, "#prio-urgent")
+	WaitFor(b, "#col-in_review .col-empty")
+	Drag(b, 105, "#col-in_review", 60)
+	Drop(b)
+	AtRest(b, 105)
+	Order(b, "in_review", "105")
+	Click(b, "#clear-filters-btn")
+	Order(b, "in_review", "104 105")
+	Focus(b, "#task-card-105 .open-issue")
+	Key(b, "ArrowUp", ALT)
+	Order(b, "in_review", "105 104")
+	Key(b, "ArrowRight", ALT)
+	Order(b, "done", "101 103 102 105")
+	Focused(b, "#task-card-105 .open-issue")
+	AtRest(b, 105)
+	Println("[e2e] Lifecycle, cross-column drop, cancellation, reload and keyboard moves passed")
+	Dialogs(b)
+}
+
+fun Dialogs(b: ^Browser) {
+	Click(b, "#search-input")
+	Key(b, "k", CTRL)
+	Focused(b, "#palette-input")
+	Key(b, "Escape", 0)
+	Focused(b, "#search-input")
+	Click(b, "#cmd-palette-btn")
+	Focused(b, "#palette-input")
+	TypeText(b, "LIN-104")
+	Key(b, "Enter", 0)
+	Focused(b, "#drawer-title-input")
+	Key(b, "Escape", 0)
+	Click(b, "#new-issue-btn")
+	Focused(b, "#create-title-input")
+	TypeText(b, "An unsaved draft")
+	Key(b, "k", CTRL)
+	Focused(b, "#palette-input")
+	Key(b, "Escape", 0)
+	Focused(b, "#create-title-input")
+	Equal(InputValue(b, "#create-title-input"), "An unsaved draft", "Draft after closing palette")
+	Focus(b, "#create-submit-btn")
+	Key(b, "Tab", 0)
+	Focused(b, "#create-close-btn")
+	Key(b, "Tab", SHIFT)
+	Focused(b, "#create-submit-btn")
+	Key(b, "Escape", 0)
+	Focused(b, "#new-issue-btn")
+	Println("[e2e] Dialog focus, shortcuts and draft preservation passed")
+}

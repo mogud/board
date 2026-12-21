@@ -15,7 +15,7 @@ let onClear = () => { store.ClearFilters() }
 </script>
 
 <template>
-	<section id="filter-bar" class="filter-bar">
+	<section id="filter-bar" class="filter-bar" data-loom="filter_bar">
 		<div class="filter-group">
 			<span class="filter-label">Priority</span>
 			<button id="prio-all" type="button" class="pill" :class-active='store.filterPriority.Get() == "all"' @click="setPrioAll">All</button>

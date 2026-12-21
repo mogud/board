@@ -1,0 +1,63 @@
+<script>
+import web.dom
+</script>
+
+<script setup name="InspectorPanel" props="inspector: Inspector">
+WatchInspector(inspector)
+let toggleSource = () => { inspector.sourceOpen.Set(!inspector.sourceOpen.Peek()) }
+let switchFile = (ev: dom.Event) => {
+	inspector.follow.Set(false)
+	inspector.SelectFile(ev.value)
+}
+</script>
+
+<template>
+	<aside class="inspector" id="inspector" aria-label="Loom inspector" data-loom="">
+		<div class="inspector-bar">
+			<div class="inspector-brand"><span class="live-dot"></span>Loom <strong>Inspector</strong></div>
+			<div class="inspector-controls">
+				<button type="button" class="btn btn-ghost btn-xs" id="metrics-reset" title="Zero cumulative counts. Active totals stay live." @click="ResetMetrics(inspector.base)">Zero counters</button>
+				<button type="button" class="btn btn-ghost btn-xs" id="source-toggle" :aria-expanded="inspector.sourceOpen.Get()" @click="toggleSource"><span class="inspect-icon" aria-hidden="true"></span>Source</button>
+				<button type="button" class="icon-close" aria-label="Close inspector" @click="inspector.Toggle()">×</button>
+			</div>
+		</div>
+		<div class="metrics">
+			<div class="metric-group" title="Top-level DOM nodes in keyed lists. Moved is a subset of reused.">
+				<h3>Keyed DOM</h3>
+				<span>Created <b id="metric-created">0</b></span>
+				<span>Reused <b id="metric-reused">0</b></span>
+				<span>Moved <b id="metric-moved">0</b></span>
+				<span>Removed <b id="metric-removed">0</b></span>
+			</div>
+			<div class="metric-group">
+				<h3>Reactivity</h3>
+				<span>Signal writes <b id="metric-writes">0</b></span>
+				<span>Effect runs <b id="metric-runs">0</b></span>
+			</div>
+			<div class="metric-group">
+				<h3>Active</h3>
+				<span title="Node handles retained by the Web bridge, including text and comment nodes">Node IDs <b id="metric-nodes">0</b></span>
+				<span>Effects <b id="metric-effects">0</b></span>
+				<span>Scopes <b id="metric-scopes">0</b></span>
+				<span>Listeners <b id="metric-listeners">0</b></span>
+			</div>
+		</div>
+		<div v-if="inspector.sourceOpen.Get()" class="source-pane">
+			<div class="source-bar">
+				<select id="source-file" aria-label="Component source" :value="inspector.file.Get()" @change="switchFile">
+					<option value="task_card">task_card.loom</option>
+					<option value="kanban_column">kanban_column.loom</option>
+					<option value="board_app">board_app.loom</option>
+					<option value="top_bar">top_bar.loom</option>
+					<option value="filter_bar">filter_bar.loom</option>
+					<option value="command_palette">command_palette.loom</option>
+					<option value="create_modal">create_modal.loom</option>
+					<option value="task_drawer">task_drawer.loom</option>
+					<option value="inspector_panel">inspector_panel.loom</option>
+				</select>
+				<label class="follow-toggle"><input type="checkbox" v-model="inspector.follow" /> Follow interactions</label>
+			</div>
+			<pre id="component-source" tabindex="0" aria-label="Loom source"><span class="source-lines" aria-hidden="true">{{ inspector.LineNumbers() }}</span><code>{{ inspector.Source() }}</code></pre>
+		</div>
+	</aside>
+</template>

@@ -1,0 +1,70 @@
+//! Use Chromium's touch input and mobile viewport emulation on a clean origin.
+import std.strings
+
+fun TouchStart(b: ^Browser, id: I64) {
+	let handle = VisibleBox(b, "#task-card-${id} .drag-grip")
+	Touch(b, "touchStart", handle.x + handle.width / 2, handle.y + handle.height / 2)
+}
+
+fun Mobile(b: ^Browser, url: String) {
+	OpenTab(b)
+	Viewport(b, 390, 844, true)
+	Command(b, "Emulation.setTouchEmulationEnabled", "{\"enabled\":true}")
+	Command(b, "Emulation.setEmulatedMedia", "{\"features\":[{\"name\":\"prefers-reduced-motion\",\"value\":\"no-preference\"}]}")
+	Load(b, url)
+	Typography(b, url)
+	Order(b, "backlog", "107 108")
+	Command(b, "Animation.enable", "{}")
+	let first = Box(b, "#task-card-107")
+	TouchStart(b, 108)
+	Touch(b, "touchMove", first.x + 60, first.y + 30)
+	WaitFor(b, "[data-task='107'].drop-here")
+	Touch(b, "touchEnd", 0, 0)
+	AtRest(b, 108)
+	Order(b, "backlog", "108 107")
+	Check(b.webAnimations > 0, "Expected a card movement animation after reordering")
+	Check(Find(b, "#task-drawer") == 0, "Touch drag opened an issue")
+	Tap(b, "#task-card-107 .open-issue")
+	WaitFor(b, "#task-drawer")
+	Tap(b, "#drawer-close-btn")
+	Wait("drawer closed", () => Find(b, "#task-drawer") == 0)
+
+	// Keep a captured pointer near the lower edge until a column that started
+	// below the fold is visible. Reduced motion must still permit manual dragging.
+	Command(b, "Emulation.setEmulatedMedia", "{\"features\":[{\"name\":\"prefers-reduced-motion\",\"value\":\"reduce\"}]}")
+	Command(b, "DOM.scrollIntoViewIfNeeded", Target(b, "#top-bar"))
+	b.animations = 0
+	TouchStart(b, 108)
+	Touch(b, "touchMove", 112, 829)
+	Wait("edge scroll to In Review", () => Box(b, "#task-card-103").y < 694)
+	Touch(b, "touchMove", 112, 480)
+	let review = Box(b, "#task-card-103")
+	Touch(b, "touchMove", 112, review.y + 26)
+	WaitFor(b, "[data-task='103'].drop-here")
+	Touch(b, "touchEnd", 0, 0)
+	Order(b, "in_review", "108 103 104")
+	Check(Find(b, "#task-drawer, .lifted, .drop-here") == 0, "Incomplete touch drop")
+	Check(b.animations == 0, "Reduced motion still created animations")
+
+	Tap(b, "#inspect-btn")
+	WaitFor(b, "#source-toggle")
+	Tap(b, "#source-toggle")
+	WaitFor(b, "#component-source")
+	for width in [320, 390, 768, 1024] {
+		Viewport(b, width, 844, true)
+		let metrics = Call(b, "Page.getLayoutMetrics", "{}")
+		let content = Int(metrics.Get("cssContentSize").Get("width"))
+		Check(content > 0 && content <= width, "Horizontal overflow at ${width}px: ${content}")
+	}
+	Tap(b, "#inspector .icon-close")
+	Viewport(b, 320, 480, true)
+	Tap(b, "#new-issue-btn")
+	WaitFor(b, "#create-modal")
+	for css in ["#create-modal", "#create-close-btn", "#create-submit-btn"] {
+		let r = Box(b, css)
+		Check(r.y >= 0 && r.y + r.height <= 480, "Small screen clipped " + css)
+	}
+	Tap(b, "#create-close-btn")
+	Wait("modal closed", () => Find(b, "#create-modal") == 0)
+	Println("[e2e] Touch, edge scrolling, reduced motion and mobile layout passed")
+}

@@ -8,9 +8,8 @@ pub fun CommandPalette(store: BoardStore) -> loom.View {
 	let noop = () => {}
 
 	let onKeyDown = (ev: dom.Event) => {
-		if ev.key == "Escape" {
-			store.commandPaletteOpen.Set(false)
-		} else if ev.key == "Enter" {
+		if ev.key == "Enter" && !ev.isComposing {
+			dom.PreventDefault()
 			let cmds = store.filteredCommands.Get()
 			if let .Some(first) = cmds.Get(0) {
 				store.RunCommand(first)
@@ -19,7 +18,7 @@ pub fun CommandPalette(store: BoardStore) -> loom.View {
 	}
 
 	let __span_0 = loom.Span().Class("palette-icon").Text("⌘")
-	let __input_1 = loom.Input().Id("palette-input").Type("text").Class("palette-input").Placeholder("Type a command or jump to an issue...").ModelValue(store.commandQuery).OnKeyDown(onKeyDown)
+	let __input_1 = loom.Input().Id("palette-input").Type("text").Class("palette-input").Placeholder("Search commands or issues…").ModelValue(store.commandQuery).OnKeyDown(onKeyDown)
 	let __span_2 = loom.Span().Class("kbd-chip").Text("ESC")
 	let __div_3 = loom.Div().Class("palette-input-row").ChildEl(__span_0).ChildEl(__input_1).ChildEl(__span_2)
 	let __show_9 = loom.Show(() => store.filteredCommands.Get().Len() == 0, () => loom.Div().Class("palette-empty").Text("No matching commands").Build(), () => {
@@ -36,7 +35,7 @@ pub fun CommandPalette(store: BoardStore) -> loom.View {
 		loom.Div().Child(__for_8).Build()
 	})
 	let __div_10 = loom.Div().Class("palette-list").Child(__show_9)
-	let __div_11 = loom.Div().Id("command-palette").Class("palette-panel").OnWithOptions("click", false, true, (ev: dom.Event) => {
+	let __div_11 = loom.Div().Id("command-palette").Class("palette-panel").Attr("data-loom", "command_palette").Attr("role", "dialog").Attr("aria-modal", "true").Attr("aria-label", "Commands").OnWithOptions("click", false, true, (ev: dom.Event) => {
 		_ = ev
 		noop()
 	}).ChildEl(__div_3).ChildEl(__div_10)

@@ -1,0 +1,209 @@
+//! DOM reads and input events use DevTools directly, without page scripts.
+import std.json
+import std.strings
+import std.time
+
+fun Check(ok: Bool, label: String) {
+	if !ok {
+		panic label
+	}
+}
+
+fun Equal(got: String, expected: String, label: String) {
+	if got != expected {
+		panic "${label}: expected [${expected}], got [${got}]"
+	}
+}
+
+fun Wait(label: String, ready: () -> Bool) {
+	let start = time.Instant.Now()
+	for !ready() {
+		if start.Elapsed().AsMillis() > 6000 {
+			panic ("Timeout: " + label)
+		}
+		time.SleepMillis(20)
+	}
+}
+
+fun Viewport(b: ^Browser, width: I64, height: I64, mobile: Bool) {
+	Command(b, "Emulation.setDeviceMetricsOverride", "{\"width\":${width},\"height\":${height},\"deviceScaleFactor\":1,\"mobile\":${mobile}}")
+}
+
+fun Load(b: ^Browser, url: String) {
+	b.loaded = false
+	b.root = 0
+	if url == "" {
+		Command(b, "Page.reload", "{}")
+	} else {
+		Command(b, "Page.navigate", "{\"url\":" + Quote(url) + "}")
+	}
+	Wait("page load", () => {
+		Command(b, "Page.getLayoutMetrics", "{}")
+		b.loaded
+	})
+	WaitFor(b, "#task-card-107")
+}
+
+fun Root(b: ^Browser) -> I64 {
+	if b.root == 0 {
+		b.root = Int(Call(b, "DOM.getDocument", "{\"depth\":0}").Get("root").Get("nodeId"))
+	}
+	b.root
+}
+
+fun Selector(b: ^Browser, css: String) -> String {
+	"{\"nodeId\":${Root(b)},\"selector\":${Quote(css)}}"
+}
+
+fun Find(b: ^Browser, css: String) -> I64 {
+	Int(Call(b, "DOM.querySelector", Selector(b, css)).Get("nodeId"))
+}
+
+fun Node(b: ^Browser, css: String) -> I64 {
+	let id = Find(b, css)
+	Check(id != 0, "Missing element " + css)
+	id
+}
+
+fun Target(b: ^Browser, css: String) -> String {
+	"{\"nodeId\":${Node(b, css)}}"
+}
+
+fun WaitFor(b: ^Browser, css: String) {
+	Wait(css, () => Find(b, css) != 0)
+}
+
+fun Describe(b: ^Browser, id: I64) -> ^json.JsonValue {
+	Call(b, "DOM.describeNode", "{\"nodeId\":${id},\"depth\":1}").Get("node")
+}
+
+fun Text(b: ^Browser, css: String) -> String {
+	let node = Describe(b, Node(b, css))
+	var text = ""
+	for child in Items(node.Get("children")) {
+		text += Str(child.Get("nodeValue"))
+	}
+	text
+}
+
+fun Attribute(b: ^Browser, id: I64, key: String) -> String {
+	let attrs = Items(Call(b, "DOM.getAttributes", "{\"nodeId\":${id}}").Get("attributes"))
+	var i = 0
+	for i + 1 < attrs.Len() {
+		if Str(attrs[i]) == key { return Str(attrs[i + 1]) }
+		i += 2
+	}
+	panic ("Missing attribute " + key)
+}
+
+fun Focus(b: ^Browser, css: String) {
+	Command(b, "DOM.focus", Target(b, css))
+}
+
+fun Focused(b: ^Browser, css: String) {
+	Check(Find(b, css + ":focus") != 0, "Expected keyboard focus on " + css)
+}
+
+struct Rect {
+	x: I64
+	y: I64
+	width: I64
+	height: I64
+}
+
+fun Box(b: ^Browser, css: String) -> Rect {
+	let model = Call(b, "DOM.getBoxModel", Target(b, css)).Get("model")
+	let q = Items(model.Get("border"))
+	Rect{
+		x: Int(q[0])
+		y: Int(q[1])
+		width: Int(model.Get("width"))
+		height: Int(model.Get("height"))
+	}
+}
+
+fun VisibleBox(b: ^Browser, css: String) -> Rect {
+	Command(b, "DOM.scrollIntoViewIfNeeded", Target(b, css))
+	Box(b, css)
+}
+
+fun AtRest(b: ^Browser, id: I64) {
+	Wait("layout for LIN-${id}", () => {
+		let slot = Box(b, "[data-task='${id}']")
+		let card = Box(b, "#task-card-${id}")
+		card.x == slot.x && card.y == slot.y
+	})
+}
+
+fun Mouse(b: ^Browser, kind: String, x: I64, y: I64) {
+	b.mouseX = x
+	b.mouseY = y
+	let down = if kind == "mouseReleased" { 0 } else { 1 }
+	Command(b, "Input.dispatchMouseEvent", "{\"type\":\"${kind}\",\"x\":${x},\"y\":${y},\"button\":\"left\",\"buttons\":${down},\"clickCount\":1}")
+}
+
+fun Click(b: ^Browser, css: String) {
+	let r = VisibleBox(b, css)
+	let x = r.x + r.width / 2
+	let y = r.y + r.height / 2
+	Mouse(b, "mousePressed", x, y)
+	Mouse(b, "mouseReleased", x, y)
+}
+
+fun Drag(b: ^Browser, id: I64, css: String, percent: I64) {
+	let from = VisibleBox(b, "#task-card-${id} .drag-grip")
+	let to = Box(b, css)
+	Mouse(b, "mousePressed", from.x + from.width / 2, from.y + from.height / 2)
+	Mouse(b, "mouseMoved", to.x + to.width / 2, to.y + to.height * percent / 100)
+	WaitFor(b, ".lifted")
+}
+
+fun Drop(b: ^Browser) {
+	Mouse(b, "mouseReleased", b.mouseX, b.mouseY)
+	Check(Find(b, ".lifted, .drop-target, .drop-here, #task-drawer") == 0, "Drag left a marker or opened an issue")
+}
+
+fun Touch(b: ^Browser, kind: String, x: I64, y: I64) {
+	let points = if kind == "touchEnd" { "[]" } else { "[{\"x\":${x},\"y\":${y},\"id\":1}]" }
+	Command(b, "Input.dispatchTouchEvent", "{\"type\":\"${kind}\",\"touchPoints\":${points}}")
+}
+
+fun Tap(b: ^Browser, css: String) {
+	let rect = VisibleBox(b, css)
+	Touch(b, "touchStart", rect.x + rect.width / 2, rect.y + rect.height / 2)
+	Touch(b, "touchEnd", 0, 0)
+}
+
+// Chromium's input domain encodes Alt, Ctrl, Meta and Shift as 1, 2, 4 and 8.
+const ALT = 1
+const CTRL = 2
+const SHIFT = 8
+
+fun Key(b: ^Browser, key: String, modifiers: I64) {
+	let code = match key {
+		"Tab" => 9
+		"Enter" => 13
+		"Escape" => 27
+		"Home" => 36
+		"ArrowUp" => 38
+		"ArrowRight" => 39
+		"ArrowDown" => 40
+		"k" => 75
+		_ => panic ("Unknown key " + key)
+	}
+	for kind in ["rawKeyDown", "keyUp"] {
+		Command(b, "Input.dispatchKeyEvent", "{\"type\":\"${kind}\",\"key\":\"${key}\",\"windowsVirtualKeyCode\":${code},\"modifiers\":${modifiers}}")
+	}
+}
+
+fun TypeText(b: ^Browser, text: String) {
+	Command(b, "Input.insertText", "{\"text\":" + Quote(text) + "}")
+}
+
+fun InputValue(b: ^Browser, css: String) -> String {
+	let id = Node(b, css)
+	let tree = Call(b, "Accessibility.getPartialAXTree", "{\"nodeId\":${id},\"fetchRelatives\":false}")
+	let nodes = Items(tree.Get("nodes"))
+	Check(nodes.Len() == 1, "Expected accessible input at " + css)
+	Str(nodes[0].Get("value").Get("value"))
+}

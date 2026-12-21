@@ -16,10 +16,9 @@ pub fun KanbanColumn(store: BoardStore, status: String, title: String, tasksComp
 		onQuickAdd()
 	}).Text("+")
 	let __div_5 = loom.Div().Class("col-header").ChildEl(__div_3).ChildEl(__button_4)
-	let __show_7 = loom.Show(() => tasksComp.Get().Len() == 0, () => loom.Div().Class("col-empty").Text("No matching issues").Build(), () => {
-		let __for_6 = loom.ForReactive(() => tasksComp.Get(), (t: Issue) => "${t.id}", (sig: reactivity.Signal[Issue]) => TaskCard(store, sig))
-		loom.Div().Class("card-list").Child(__for_6).Build()
-	})
-	let __div_8 = loom.Div().Class("col-body").Child(__show_7)
-	loom.Section().DynAttrStr("id", () => "col-${status}").Class("kanban-col").ChildEl(__div_5).ChildEl(__div_8).Build()
+	let __show_6 = loom.ShowWhen(() => tasksComp.Get().Len() == 0, () => loom.Div().Class("col-empty").Text("No matching issues").Build())
+	let __for_7 = loom.ForReactiveBy(() => tasksComp.Get(), (t: Issue) => "${t.id}", SameIssue, (sig: reactivity.Signal[Issue]) => TaskCard(store, sig))
+	let __div_8 = loom.Div().Class("card-list").Child(__for_7)
+	let __div_9 = loom.Div().Class("col-body").Child(__show_6).ChildEl(__div_8)
+	loom.Section().DynAttrStr("id", () => "col-${status}").Class("kanban-col").Attr("data-loom", "kanban_column").DynAttrStr("data-status", () => "${status}").ChildEl(__div_5).ChildEl(__div_9).Build()
 }

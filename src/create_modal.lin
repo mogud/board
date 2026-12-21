@@ -44,12 +44,6 @@ pub fun CreateModal(store: BoardStore) -> loom.View {
 		})
 	}
 
-	let onTitleKey = (ev: dom.Event) => {
-		if ev.key == "Escape" {
-			store.CloseCreateModal()
-		}
-	}
-
 	let titleError = () => {
 		if !titleField.Touched() { return "" }
 		titleField.Error() ?? ""
@@ -62,7 +56,7 @@ pub fun CreateModal(store: BoardStore) -> loom.View {
 	}).Text("×")
 	let __div_2 = loom.Div().Class("modal-header").ChildEl(__h2_0).ChildEl(__button_1)
 	let __label_3 = loom.Label().Class("field-label").ForId("create-title-input").Text("Title")
-	let __input_4 = loom.Input().Id("create-title-input").Type("text").Class("text-input").Placeholder("e.g. Add keyboard navigation to board").ModelValue(titleField.ValueSignal()).OnKeyDown(onTitleKey)
+	let __input_4 = loom.Input().Id("create-title-input").Type("text").Class("text-input").Placeholder("e.g. Add keyboard shortcuts").ModelValue(titleField.ValueSignal())
 	let __show_5 = loom.ShowWhen(() => titleError().Len() > 0, () => loom.P().Id("create-title-error").Class("field-error").DynText(() => "${titleError()}").Build())
 	let __label_6 = loom.Label().Class("field-label").ForId("create-desc-input").Text("Description")
 	let __input_7 = loom.Input().Id("create-desc-input").Type("text").Class("text-input").Placeholder("Optional summary...").ModelValue(descSig)
@@ -132,7 +126,7 @@ pub fun CreateModal(store: BoardStore) -> loom.View {
 	}).Text("Cancel")
 	let __button_33 = loom.Button().Id("create-submit-btn").Type("submit").Class("btn btn-primary").Text("Create Issue")
 	let __div_34 = loom.Div().Class("modal-footer").ChildEl(__button_32).ChildEl(__button_33)
-	let __form_35 = loom.Form().Id("create-modal").Class("modal-panel").OnWithOptions("click", false, true, (ev: dom.Event) => {
+	let __form_35 = loom.Form().Id("create-modal").Class("modal-panel").Attr("role", "dialog").Attr("aria-modal", "true").Attr("aria-label", "New issue").Attr("data-loom", "create_modal").OnWithOptions("click", false, true, (ev: dom.Event) => {
 		_ = ev
 		noop()
 	}).OnWithOptions("submit", true, false, (ev: dom.Event) => {

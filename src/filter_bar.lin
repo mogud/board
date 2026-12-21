@@ -68,5 +68,5 @@ pub fun FilterBar(store: BoardStore) -> loom.View {
 		onClear()
 	}).Text("Clear filters").Build())
 	let __div_16 = loom.Div().Class("filter-meta").ChildEl(__span_14).Child(__show_15)
-	loom.Section().Id("filter-bar").Class("filter-bar").ChildEl(__div_6).ChildEl(__div_13).ChildEl(__div_16).Build()
+	loom.Section().Id("filter-bar").Class("filter-bar").Attr("data-loom", "filter_bar").ChildEl(__div_6).ChildEl(__div_13).ChildEl(__div_16).Build()
 }

@@ -8,5 +8,5 @@ description_zh = "类 Linear 风格的现代任务看板，展示 Lin 零 VDOM �
 license = "Apache-2.0"
 
 [dependencies]
-"lin-community/loom" = "^0.1.1"
-"lin-community/web" = "^0.1.0"
+"lin-community/loom" = "^0.2.0"
+"lin-community/web" = "^0.2.0"

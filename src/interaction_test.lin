@@ -1,0 +1,247 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.strings
+import std.testing
+import loom
+import loom.reactivity
+import web
+import web.dom
+import web.window
+
+fun RequireNode(id: String) -> dom.NodeId {
+	match dom.GetElementById(id) {
+		.Some(node) => node
+		.None => panic "Missing element #${id}"
+	}
+}
+
+fun BoardPointer(node: dom.NodeId, kind: String, x: F64, y: F64) {
+	dom.DispatchEvent(node, dom.Event{
+		eventType: kind
+		target: node
+		value: ""
+		checked: false
+		key: ""
+		pointerId: 3i32
+		pointerType: "mouse"
+		clientX: x
+		clientY: y
+	})
+}
+
+fun Slot(id: I64) -> dom.NodeId {
+	dom.ParentNode(RequireNode("task-card-${id}")) ?? dom.NodeId.Invalid()
+}
+
+fun ColumnOrder(status: String) -> String {
+	let slots = dom.QuerySelectorAll(RequireNode("col-${status}"), ".task-slot")
+	var result = ""
+	for i in 0..slots.Len() {
+		if let .Some(row) = slots.Get(i) {
+			let id = dom.GetAttr(row, "data-task") ?? ""
+			result = "${result}${id} "
+		}
+	}
+	result.Trim()
+}
+
+@Test
+fun TestBoardShortcutsAndFocus(t: ^testing.Test) {
+	web.Reset()
+	let body = dom.DocumentBody()
+	let handle = MountBoardApp(body)
+	let search = RequireNode("search-input")
+	dom.Focus(search)
+	dom.DispatchInput(search, "LIN-108")
+	dom.DispatchKeyWithMods(search, "keydown", "K", true, false, false, false)
+	t.Assert(dom.ActiveElement() == RequireNode("palette-input"))
+	dom.DispatchKeyDown(dom.ActiveElement(), "Escape")
+	t.Assert(dom.ActiveElement() == search)
+	t.Equal(dom.GetValue(search), "LIN-108")
+	dom.DispatchKeyDown(search, "Escape")
+	t.Equal(dom.GetValue(search), "")
+	dom.DispatchKeyWithMods(search, "keydown", "k", false, false, false, true)
+	t.Assert(dom.ActiveElement() == RequireNode("palette-input"))
+	dom.DispatchKeyWithMods(dom.ActiveElement(), "keydown", "k", false, false, false, true)
+	t.Assert(dom.GetElementById("command-palette") == .None)
+
+	dom.DispatchClick(RequireNode("new-issue-btn"))
+	t.Assert(dom.ActiveElement() == RequireNode("create-title-input"))
+	dom.DispatchInput(dom.ActiveElement(), "Keep my draft")
+	dom.DispatchKeyWithMods(dom.ActiveElement(), "keydown", "k", true, false, false, false)
+	t.Assert(dom.ActiveElement() == RequireNode("palette-input"))
+	dom.DispatchKeyDown(dom.ActiveElement(), "Escape")
+	t.Assert(dom.ActiveElement() == RequireNode("create-title-input"))
+	t.Equal(dom.GetValue(dom.ActiveElement()), "Keep my draft")
+	dom.DispatchKeyDown(dom.ActiveElement(), "Escape")
+	t.Assert(dom.GetElementById("create-modal") == .None)
+	dom.DispatchClick(RequireNode("task-card-103"))
+	t.Assert(dom.ActiveElement() == RequireNode("drawer-title-input"))
+	dom.DispatchKeyDown(dom.ActiveElement(), "Escape")
+	t.Assert(dom.GetElementById("task-drawer") == .None)
+	handle.Unmount()
+	t.Equal(dom.ActiveListenerCount(), 0)
+	t.Equal(window.ActiveTimerCount(), 0)
+}
+
+@Test
+fun TestBoardDragAndCancellation(t: ^testing.Test) {
+	web.Reset()
+	let body = dom.DocumentBody()
+	let handle = MountBoardApp(body)
+	let card = RequireNode("task-card-104")
+	let other = RequireNode("task-card-103")
+	let count = dom.ActiveListenerCount()
+	dom.DispatchResize(RequireNode("col-in_review"), dom.Rect{
+		x: 200.0
+		y: 100.0
+		width: 200.0
+		height: 400.0
+	})
+	dom.DispatchResize(RequireNode("col-done"), dom.Rect{
+		x: 400.0
+		y: 100.0
+		width: 200.0
+		height: 400.0
+	})
+	dom.DispatchResize(Slot(103), dom.Rect{
+		x: 210.0
+		y: 150.0
+		width: 180.0
+		height: 100.0
+	})
+	dom.DispatchResize(Slot(104), dom.Rect{
+		x: 210.0
+		y: 260.0
+		width: 180.0
+		height: 100.0
+	})
+	BoardPointer(card, "pointerdown", 230.0, 280.0)
+	t.Assert(dom.HasPointerCapture(card, 3i32))
+	BoardPointer(body, "pointermove", 232.0, 281.0)
+	t.Equal(window.ActiveRafCount(), 0)
+	BoardPointer(body, "pointermove", 230.0, 160.0)
+	window.FlushAnimationFrames(16.0)
+	t.Assert(dom.HasClass(Slot(103), "drop-here"))
+	t.Assert(dom.HasClass(body, "dragging"))
+	t.Equal(ColumnOrder("in_review"), "103 104")
+	BoardPointer(body, "pointerup", 230.0, 160.0)
+	t.Assert(RequireNode("task-card-104") == card)
+	t.Assert(RequireNode("task-card-103") == other)
+	t.Assert(!dom.HasClass(body, "dragging"))
+	t.Equal(ColumnOrder("in_review"), "104 103")
+	t.Equal(dom.ActiveListenerCount(), count)
+
+	BoardPointer(card, "pointerdown", 210.0, 180.0)
+	BoardPointer(body, "pointermove", 470.0, 200.0)
+	dom.DispatchClick(RequireNode("prio-urgent"))
+	t.Assert(!dom.HasClass(body, "dragging"))
+	t.Assert(!dom.HasPointerCapture(card, 3i32))
+	t.Equal(window.ActiveRafCount(), 0)
+	dom.DispatchClick(RequireNode("clear-filters-btn"))
+	let restored = RequireNode("task-card-104")
+
+	BoardPointer(restored, "pointerdown", 210.0, 180.0)
+	BoardPointer(body, "pointermove", 470.0, 200.0)
+	dom.DispatchKeyDown(body, "Escape")
+	t.Assert(!dom.HasPointerCapture(restored, 3i32))
+	t.Equal(window.ActiveRafCount(), 0)
+	t.Equal(ColumnOrder("in_review"), "104 103")
+	BoardPointer(restored, "pointerdown", 210.0, 180.0)
+	BoardPointer(body, "pointermove", 470.0, 200.0)
+	BoardPointer(body, "pointercancel", 470.0, 200.0)
+	t.Equal(ColumnOrder("in_review"), "104 103")
+
+	BoardPointer(restored, "pointerdown", 210.0, 180.0)
+	BoardPointer(body, "pointermove", 470.0, 200.0)
+	BoardPointer(body, "pointerup", 470.0, 200.0)
+	t.Equal(ColumnOrder("done"), "101 102 104")
+	t.Assert(window.GetTitle().Contains("3/8"))
+	handle.Unmount()
+	t.Equal(window.ActiveTimerCount(), 0)
+	let remounted = MountBoardApp(body)
+	t.Equal(ColumnOrder("done"), "101 102 104")
+	let item = RequireNode("task-card-104")
+	BoardPointer(item, "pointerdown", 410.0, 220.0)
+	BoardPointer(body, "pointermove", 200.0, 120.0)
+	remounted.Unmount()
+	t.Assert(!dom.HasPointerCapture(item, 3i32))
+	t.Equal(window.ActiveRafCount(), 0)
+	t.Equal(dom.ActiveListenerCount(), 0)
+	t.Equal(reactivity.ActiveScopeCount(), 0)
+	t.Equal(reactivity.ActiveEffectCount(), 0)
+}
+
+@Test
+fun TestInspectorCountersAndSource(t: ^testing.Test) {
+	web.Reset()
+	let start = dom.ActiveNodeCount()
+	let handle = MountBoardApp(dom.DocumentBody())
+	let mounted = dom.ActiveNodeCount()
+	let scopes = reactivity.ActiveScopeCount()
+	let listeners = dom.ActiveListenerCount()
+	let inspect = RequireNode("inspect-btn")
+	dom.DispatchClick(inspect)
+	dom.DispatchClick(RequireNode("metrics-reset"))
+	t.Equal(dom.GetText(RequireNode("metric-created")), "0")
+	t.Equal(dom.GetText(RequireNode("metric-listeners")), "${dom.ActiveListenerCount()}")
+	t.Equal(dom.GetText(RequireNode("metric-nodes")), "${dom.ActiveNodeCount()}")
+	let card = RequireNode("task-card-104")
+	dom.DispatchKeyWithMods(card, "keydown", "ArrowUp", false, false, true, false)
+	t.Equal(ColumnOrder("in_review"), "104 103")
+	t.Equal(dom.GetText(RequireNode("metric-reused")), "8")
+	t.Equal(dom.GetText(RequireNode("metric-moved")), "1")
+	t.Equal(dom.GetText(RequireNode("metric-removed")), "0")
+	t.Equal(dom.GetText(RequireNode("metric-created")), "0")
+	t.Assert(dom.GetText(RequireNode("metric-writes")) != "0")
+	t.Assert(dom.GetText(RequireNode("metric-runs")) != "0")
+	t.Equal(dom.GetText(RequireNode("metric-effects")), "${reactivity.ActiveEffectCount()}")
+	t.Equal(dom.GetText(RequireNode("metric-scopes")), "${reactivity.ActiveScopeCount()}")
+
+	dom.DispatchClick(RequireNode("source-toggle"))
+	t.Assert(dom.GetText(RequireNode("component-source")).Contains("BeginDrag("))
+	BoardPointer(RequireNode("prio-high"), "pointerdown", 0.0, 0.0)
+	t.Equal(dom.GetValue(RequireNode("source-file")), "filter_bar")
+	t.Assert(dom.GetText(RequireNode("component-source")).Contains("setPrioHigh"))
+	dom.Focus(RequireNode("search-input"))
+	t.Equal(dom.GetValue(RequireNode("source-file")), "top_bar")
+	dom.DispatchChange(RequireNode("source-file"), "kanban_column")
+	BoardPointer(RequireNode("prio-high"), "pointerdown", 0.0, 0.0)
+	t.Assert(dom.GetText(RequireNode("component-source")).Contains("v-equal"))
+	dom.DispatchClick(inspect)
+	window.FlushTimers()
+	t.Equal(reactivity.ActiveScopeCount(), scopes)
+	t.Equal(dom.ActiveListenerCount(), listeners)
+	t.Equal(dom.ActiveNodeCount(), mounted)
+	handle.Unmount()
+	t.Equal(dom.ActiveNodeCount(), start)
+	t.Equal(reactivity.ActiveEffectCount(), 0)
+	t.Equal(reactivity.ActiveScopeCount(), 0)
+	t.Equal(dom.ActiveListenerCount(), 0)
+}
+
+@Test
+fun TestFilteredMovesKeepHiddenIssues(t: ^testing.Test) {
+	web.Reset()
+	let handle = MountBoardApp(dom.DocumentBody())
+	// Only LIN-105 and LIN-101 remain visible. LIN-102 is hidden, never discarded.
+	dom.DispatchClick(RequireNode("prio-urgent"))
+	let move = (id: I64, key: String) => { dom.DispatchKeyWithMods(RequireNode("task-card-${id}"), "keydown", key, false, false, true, false) }
+	move(105, "ArrowRight")
+	t.Equal(ColumnOrder("in_review"), "105")
+	move(105, "ArrowRight")
+	t.Equal(ColumnOrder("done"), "101 105")
+	move(105, "ArrowUp")
+	t.Equal(ColumnOrder("done"), "105 101")
+	let writes = reactivity.SignalWriteCount()
+	move(105, "ArrowUp")
+	move(105, "ArrowRight")
+	t.Equal(reactivity.SignalWriteCount(), writes)
+	dom.DispatchClick(RequireNode("clear-filters-btn"))
+	t.Equal(ColumnOrder("done"), "105 101 102")
+	t.Equal(ColumnOrder("in_progress"), "106")
+	t.Equal(ColumnOrder("in_review"), "103 104")
+	t.Equal(dom.GetText(RequireNode("visible-count")), "Showing 8 of 8")
+	handle.Unmount()
+	t.Equal(window.ActiveTimerCount(), 0)
+}

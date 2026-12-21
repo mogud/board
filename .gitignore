@@ -10,6 +10,3 @@ dist/
 *.o
 *.obj
 *.wasm
-*.mjs
-*.mjs.map
-!scripts/*.mjs

@@ -1,0 +1,236 @@
+//! One primary pointer per board. Keep geometry and transient styles out of the
+//! task signals: only a valid drop changes persisted order.
+
+import loom
+import loom.reactivity
+import web.dom
+import web.window
+
+struct DropSite {
+	status: String = ""
+	before: I64 = 0
+	column: dom.NodeId
+	marker: dom.NodeId
+}
+
+struct DragState {
+	id: I64 = 0
+	pointer: I32 = 0i32
+	card: dom.NodeId
+	slot: dom.NodeId
+	originX: F64 = 0.0
+	originY: F64 = 0.0
+	x: F64 = 0.0
+	y: F64 = 0.0
+	startX: F64 = 0.0
+	startY: F64 = 0.0
+	active: Bool = false
+	suppressClick: Bool = false
+	listeners: ?reactivity.Scope = .None
+	frame: window.RafId
+	site: DropSite
+	onSessionChange: () -> Unit
+}
+
+fun NoDrop() -> DropSite {
+	DropSite{ column: dom.NodeId.Invalid(); marker: dom.NodeId.Invalid() }
+}
+
+fun NewDragState(onSessionChange: () -> Unit) -> ^DragState {
+	box DragState{
+		card: dom.NodeId.Invalid()
+		slot: dom.NodeId.Invalid()
+		site: NoDrop()
+		frame: window.RafId.Invalid()
+		onSessionChange: onSessionChange
+	}
+}
+
+fun BoardBottom() -> F64 {
+	if let .Some(panel) = dom.GetElementById("inspector") {
+		let y = dom.GetBoundingRect(panel).y
+		if y > 0.0 { return y }
+	}
+	window.InnerHeight()
+}
+
+fun BoardTop() -> F64 {
+	if let .Some(bar) = dom.GetElementById("top-bar") {
+		let rect = dom.GetBoundingRect(bar)
+		if rect.y + rect.height > 0.0 { return rect.y + rect.height }
+	}
+	0.0
+}
+
+fun DropAt(d: ^DragState) -> DropSite {
+	if d.y < BoardTop() || d.y >= BoardBottom() { return NoDrop() }
+	let columns = dom.QuerySelectorAll(dom.DocumentBody(), ".kanban-col")
+	for i in 0..columns.Len() {
+		if let .Some(col) = columns.Get(i) {
+			let rect = dom.GetBoundingRect(col)
+			if d.x < rect.x || d.y < rect.y || d.x >= rect.x + rect.width || d.y >= rect.y + rect.height {
+				continue
+			}
+			let status = dom.GetAttr(col, "data-status") ?? ""
+			let slots = dom.QuerySelectorAll(col, ".task-slot")
+			for j in 0..slots.Len() {
+				if let .Some(slot) = slots.Get(j) {
+					if slot == d.slot { continue }
+					let boxRect = dom.GetBoundingRect(slot)
+					if d.y < boxRect.y + boxRect.height / 2.0 {
+						let before = ParseIntSafe(dom.GetAttr(slot, "data-task") ?? "", 0)
+						return DropSite{
+							status: status
+							before: before
+							column: col
+							marker: slot
+						}
+					}
+				}
+			}
+			return DropSite{ status: status; column: col; marker: col }
+		}
+	}
+	NoDrop()
+}
+
+fun ShowSite(d: ^DragState, next: DropSite) {
+	let prev = d.site
+	if prev.column == next.column && prev.marker == next.marker { return }
+	if prev.column.IsValid() {
+		dom.RemoveClass(prev.column, "drop-target")
+		dom.RemoveClass(prev.marker, "drop-here")
+	}
+	if next.column.IsValid() {
+		dom.AddClass(next.column, "drop-target")
+		dom.AddClass(next.marker, "drop-here")
+	}
+	d.site = next
+}
+
+fun CancelDrag(d: ^DragState) {
+	if d.id == 0 { return }
+	d.id = 0
+	if let .Some(scope) = d.listeners {
+		scope.Dispose()
+		d.listeners = .None
+	}
+	dom.ReleasePointerCapture(d.card, d.pointer)
+	if d.frame.IsValid() {
+		window.CancelAnimationFrame(d.frame)
+		d.frame = window.RafId.Invalid()
+	}
+	if d.active {
+		// Even Escape/lost capture can be followed by a click at pointerup.
+		// Only the next real pointerdown starts a new click gesture.
+		d.suppressClick = true
+		d.active = false
+		ShowSite(d, NoDrop())
+		dom.RemoveClass(d.slot, "lifted")
+		dom.RemoveStyle(d.card, "transform")
+		dom.RemoveClass(dom.DocumentBody(), "dragging")
+	}
+	d.onSessionChange()
+}
+
+fun PaintDrag(d: ^DragState) {
+	// The stationary slot keeps the list stable, including during edge scrolling.
+	let rect = dom.GetBoundingRect(d.slot)
+	var x = d.x - d.startX + d.originX
+	var y = d.y - d.startY + d.originY
+	if x + rect.width > window.InnerWidth() - 8.0 {
+		x = window.InnerWidth() - rect.width - 8.0
+	}
+	if x < 8.0 {
+		x = 8.0
+	}
+	if y + rect.height > BoardBottom() - 8.0 {
+		y = BoardBottom() - rect.height - 8.0
+	}
+	if y < 8.0 {
+		y = 8.0
+	}
+	let dx = (x - rect.x) as I64
+	let dy = (y - rect.y) as I64
+	let site = DropAt(d)
+	dom.SetStyle(d.card, "transform", "translate3d(${dx}px, ${dy}px, 0) rotate(-1deg)")
+	ShowSite(d, site)
+}
+
+fun DragFrame(d: ^DragState) {
+	if d.frame.IsValid() { return }
+	d.frame = window.RequestAnimationFrame((_time: F64) => {
+		d.frame = window.RafId.Invalid()
+		if !d.active { return }
+		let top = BoardTop() + 40.0
+		let bottom = BoardBottom()
+		if d.y < top || d.y > bottom - 50.0 && d.y <= bottom {
+			let scroll = if d.y < top { -12.0 } else { 12.0 }
+			window.ScrollBy(0.0, scroll)
+			DragFrame(d)
+		}
+		PaintDrag(d)
+	})
+}
+
+fun TrackDrag(d: ^DragState, ev: dom.Event) {
+	if d.id == 0 || ev.pointerId != d.pointer { return }
+	d.x = ev.clientX
+	d.y = ev.clientY
+	if !d.active {
+		let dx = d.x - d.startX
+		let dy = d.y - d.startY
+		if dx * dx + dy * dy < 36.0 { return }
+		d.active = true
+		dom.AddClass(d.slot, "lifted")
+		dom.AddClass(dom.DocumentBody(), "dragging")
+	}
+	DragFrame(d)
+}
+
+fun EndDrag(store: BoardStore, ev: dom.Event) {
+	let d = store.drag
+	if ev.pointerId != d.pointer || d.id == 0 { return }
+	if d.active {
+		d.x = ev.clientX
+		d.y = ev.clientY
+		let site = DropAt(d)
+		if site.status != "" {
+			PlaceTask(store, d.id, site.status, site.before)
+		}
+	}
+	CancelDrag(d)
+}
+
+fun BeginDrag(store: BoardStore, id: I64, ev: dom.Event) {
+	let d = store.drag
+	if d.id != 0 || !ev.isPrimary || ev.button != 0i32 { return }
+	d.suppressClick = false
+	if dom.HasClass(ev.target, "move-btn") { return }
+	// Touch scrolls normally on the card. Only the grip has touch-action: none.
+	if ev.pointerType == "touch" && !dom.HasClass(ev.target, "drag-grip") { return }
+	let card = dom.GetElementById("task-card-${id}") ?? dom.NodeId.Invalid()
+	let slot = dom.ParentNode(card) ?? dom.NodeId.Invalid()
+	if !slot.IsValid() || !dom.SetPointerCapture(card, ev.pointerId) { return }
+	let rect = dom.GetBoundingRect(slot)
+	d.originX = rect.x
+	d.originY = rect.y
+	d.startX = ev.clientX
+	d.startY = ev.clientY
+	d.id = id
+	d.pointer = ev.pointerId
+	d.card = card
+	d.slot = slot
+	d.listeners = .Some(reactivity.CreateRoot((_scope: reactivity.Scope) => {
+		loom.ListenScoped(card, "pointermove", (e: dom.Event) => TrackDrag(d, e))
+		loom.ListenScoped(card, "pointerup", (e: dom.Event) => EndDrag(store, e))
+		let abort = (e: dom.Event) => {
+			if e.pointerId == d.pointer && e.target == d.card {
+				CancelDrag(d)
+			}
+		}
+		loom.ListenScoped(card, "pointercancel", abort)
+		loom.ListenScoped(card, "lostpointercapture", abort)
+	}))
+	d.onSessionChange()
+}

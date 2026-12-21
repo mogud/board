@@ -25,12 +25,6 @@ pub fun TaskDrawer(store: BoardStore) -> loom.View {
 	let setCompiler = () => { store.editTag.Set("Compiler") }
 	let setDocs = () => { store.editTag.Set("Docs") }
 
-	let onTitleKey = (ev: dom.Event) => {
-		if ev.key == "Escape" {
-			store.CloseDrawer()
-		}
-	}
-
 	let __span_0 = loom.Span().Id("drawer-code").Class("drawer-code").Text("LIN-").DynText(() => "${store.selectedTaskId.Get()}")
 	let __button_1 = loom.Button().Id("drawer-copy-btn").Type("button").Class("btn btn-ghost btn-xs").OnClick((ev: dom.Event) => {
 		_ = ev
@@ -43,7 +37,7 @@ pub fun TaskDrawer(store: BoardStore) -> loom.View {
 	}).Text("×")
 	let __div_4 = loom.Div().Class("drawer-header").ChildEl(__div_2).ChildEl(__button_3)
 	let __label_5 = loom.Label().Class("field-label").ForId("drawer-title-input").Text("Title")
-	let __input_6 = loom.Input().Id("drawer-title-input").Type("text").Class("text-input").ModelValue(store.editTitle).OnKeyDown(onTitleKey)
+	let __input_6 = loom.Input().Id("drawer-title-input").Type("text").Class("text-input").ModelValue(store.editTitle)
 	let __label_7 = loom.Label().Class("field-label").ForId("drawer-desc-input").Text("Description")
 	let __input_8 = loom.Input().Id("drawer-desc-input").Type("text").Class("text-input").Placeholder("Add technical context or acceptance criteria...").ModelValue(store.editDesc)
 	let __span_9 = loom.Span().Class("field-label").Text("Status")
@@ -120,7 +114,7 @@ pub fun TaskDrawer(store: BoardStore) -> loom.View {
 	}).Text("Save Changes")
 	let __div_36 = loom.Div().Class("footer-right").ChildEl(__button_34).ChildEl(__button_35)
 	let __div_37 = loom.Div().Class("drawer-footer").ChildEl(__button_33).ChildEl(__div_36)
-	let __aside_38 = loom.Element("aside").Id("task-drawer").Class("drawer-panel").OnWithOptions("click", false, true, (ev: dom.Event) => {
+	let __aside_38 = loom.Element("aside").Id("task-drawer").Class("drawer-panel").Attr("role", "dialog").Attr("aria-modal", "true").Attr("aria-label", "Edit issue").Attr("data-loom", "task_drawer").OnWithOptions("click", false, true, (ev: dom.Event) => {
 		_ = ev
 		noop()
 	}).ChildEl(__div_4).ChildEl(__div_32).ChildEl(__div_37)

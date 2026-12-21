@@ -16,8 +16,9 @@ pub fun BoardApp(store: BoardStore) -> loom.View {
 	let __show_9 = loom.ShowWhen(() => store.toastMessage.Get().Len() > 0, () => {
 		let __span_7 = loom.Span().Class("toast-dot")
 		let __span_8 = loom.Span().DynText(() => "${store.toastMessage.Get()}")
-		loom.Div().Id("toast-bar").Class("toast-bar").ChildEl(__span_7).ChildEl(__span_8).Build()
+		loom.Div().Id("toast-bar").Attr("role", "status").Class("toast-bar").ChildEl(__span_7).ChildEl(__span_8).Build()
 	})
-	let __boardoverlays_10 = BoardOverlays(store)
-	loom.Div().Id("board-root").Class("board-shell").DynAttrStr("data-theme", () => "${store.theme.Get()}").Child(__topbar_0).Child(__filterbar_1).ChildEl(__main_6).Child(__show_9).Child(__boardoverlays_10).Build()
+	let __show_10 = loom.ShowWhen(() => store.inspector.open.Get(), () => InspectorPanel(store.inspector))
+	let __boardoverlays_11 = BoardOverlays(store)
+	loom.Div().Id("board-root").Class("board-shell").Attr("data-loom", "board_app").DynAttrStr("data-theme", () => "${store.theme.Get()}").DynClass("inspecting", () => store.inspector.open.Get()).DynClass("reading", () => store.inspector.sourceOpen.Get() && store.inspector.open.Get()).Child(__topbar_0).Child(__filterbar_1).ChildEl(__main_6).Child(__show_9).Child(__show_10).Child(__boardoverlays_11).Build()
 }

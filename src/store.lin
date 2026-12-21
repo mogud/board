@@ -28,7 +28,14 @@ struct IdCounter {
 	nextId: I64
 }
 
+struct ToastTimer {
+	id: window.TimerId
+}
+
 pub struct BoardStore {
+	drag: ^DragState
+	inspector: Inspector
+	timer: ^ToastTimer
 	pub tasks: reactivity.Signal[List[Issue]]
 	pub searchQuery: reactivity.Signal[String]
 	pub filterPriority: reactivity.Signal[String]
@@ -288,7 +295,7 @@ pub fun CreateBoardStore() -> BoardStore {
 	var initial = SeedTasks()
 	if let .Some(saved) = window.StorageGet(STORAGE_KEY) {
 		let parsed = DeserializeTasks(saved)
-		if parsed.Len() > 0 {
+		if parsed.Len() > 0 || saved == "" {
 			initial = parsed
 		}
 	}
@@ -326,6 +333,8 @@ pub fun CreateBoardStore() -> BoardStore {
 	let commandPaletteOpen = reactivity.Signal.New(false)
 	let commandQuery = reactivity.Signal.New("")
 	let toastMessage = reactivity.Signal.New("")
+	let timer = box ToastTimer{ id: window.TimerId.Invalid() }
+	reactivity.OnCleanup(() => window.ClearTimeout(timer.id))
 
 	let router = loom.CreateHashRouter()
 
@@ -421,6 +430,13 @@ pub fun CreateBoardStore() -> BoardStore {
 			taskId: 0
 		})
 		all.Push(CommandItem{
+			id: "inspect"
+			label: "Toggle Loom inspector"
+			hint: "Live"
+			category: "Developer"
+			taskId: 0
+		})
+		all.Push(CommandItem{
 			id: "export-md"
 			label: "Export board as Markdown"
 			hint: ".md"
@@ -478,7 +494,11 @@ pub fun CreateBoardStore() -> BoardStore {
 		window.StorageSet(THEME_STORAGE_KEY, mode)
 	})
 
+	let inspector = NewInspector()
 	BoardStore{
+		drag: NewDragState(() => inspector.Refresh())
+		inspector: inspector
+		timer: timer
 		tasks: tasks
 		searchQuery: searchQuery
 		filterPriority: filterPriority
@@ -513,8 +533,9 @@ pub fun CreateBoardStore() -> BoardStore {
 
 def BoardStore {
 	pub fun ShowToast(self, msg: String) {
+		window.ClearTimeout(self.timer.id)
 		self.toastMessage.Set(msg)
-		_ = window.SetTimeout(2400i32, () => {
+		self.timer.id = window.SetTimeout(2400i32, () => {
 			if self.toastMessage.Peek() == msg {
 				self.toastMessage.Set("")
 			}
@@ -530,7 +551,6 @@ def BoardStore {
 	}
 
 	pub fun SetPriorityFilter(self, prio: String) {
-		self.filterPriority.Set(prio)
 		self.router.Navigate("/${prio}")
 	}
 
@@ -659,29 +679,7 @@ def BoardStore {
 	}
 
 	pub fun MoveTask(self, id: I64, targetStatus: String) {
-		self.tasks.Update((list: List[Issue]) => {
-			var out = List[Issue].New()
-			for i in 0..list.Len() {
-				if let .Some(t) = list.Get(i) {
-					if t.id == id {
-						out.Push(Issue{
-							id: t.id
-							code: t.code
-							title: t.title
-							description: t.description
-							status: targetStatus
-							priority: t.priority
-							tag: t.tag
-							assignee: t.assignee
-						})
-					} else {
-						out.Push(t)
-					}
-				}
-			}
-			out
-		})
-		self.ShowToast("Moved LIN-${id} → ${StatusLabel(targetStatus)}")
+		PlaceTask(self, id, targetStatus, 0)
 	}
 
 	pub fun DeleteTask(self, id: I64) {
@@ -705,7 +703,6 @@ def BoardStore {
 	pub fun OpenCommandPalette(self) {
 		reactivity.Batch(() => {
 			self.commandQuery.Set("")
-			self.createModalOpen.Set(false)
 			self.commandPaletteOpen.Set(true)
 		})
 	}
@@ -778,6 +775,8 @@ def BoardStore {
 			self.SetPriorityFilter("urgent")
 		} else if cmd.id == "clear-filters" {
 			self.ClearFilters()
+		} else if cmd.id == "inspect" {
+			self.inspector.Toggle()
 		} else if cmd.id == "export-md" {
 			self.ExportMarkdown()
 		} else if cmd.id == "reset-demo" {

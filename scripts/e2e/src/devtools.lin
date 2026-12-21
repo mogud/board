@@ -1,0 +1,120 @@
+//! A single outstanding DevTools command at a time. Notifications arrive on
+//! the same WebSocket as replies, including during navigation and drag events.
+import std.json
+import std.strings
+import ws
+
+fun Quote(s: String) -> String {
+	json.JsonValue.Str(s).Stringify()
+}
+
+fun Str(v: ^json.JsonValue) -> String {
+	match *v {
+		.Str(s) => s
+		_ => ""
+	}
+}
+
+fun Int(v: ^json.JsonValue) -> I64 {
+	match *v {
+		.Int(n) => n
+		.Float(n) => n as I64
+		_ => 0
+	}
+}
+
+fun Items(v: ^json.JsonValue) -> List[^json.JsonValue] {
+	match *v {
+		.Arr(values) => values
+		_ => panic ("Expected an array, got " + v.Stringify())
+	}
+}
+
+struct Browser {
+	conn: ws.Conn
+	seq: I64 = 0
+	session: String = ""
+	root: I64 = 0
+	loaded: Bool = false
+	animations: I64 = 0
+	webAnimations: I64 = 0
+	mouseX: I64 = 0
+	mouseY: I64 = 0
+	fonts: List[String]
+}
+
+fun Notify(b: ^Browser, msg: ^json.JsonValue) {
+	if Str(msg.Get("sessionId")) != b.session { return }
+	let event = Str(msg.Get("method"))
+	let data = msg.Get("params")
+	if event == "DOM.documentUpdated" {
+		b.root = 0
+	} else if event == "Page.loadEventFired" {
+		b.loaded = true
+	} else if event == "Runtime.exceptionThrown" || event == "Inspector.targetCrashed" {
+		panic (event + ": " + data.Stringify())
+	} else if event == "Runtime.consoleAPICalled" && Str(data.Get("type")) == "error" {
+		panic ("Browser console error: " + data.Stringify())
+	} else if event == "Log.entryAdded" && Str(data.Get("entry").Get("level")) == "error" {
+		panic ("Browser log: " + data.Get("entry").Stringify())
+	} else if event == "Animation.animationStarted" {
+		b.animations += 1
+		// CSS transitions on the grip do not prove that the cards moved.
+		if Str(data.Get("animation").Get("type")) == "WebAnimation" {
+			b.webAnimations += 1
+		}
+	} else if event == "Network.responseReceived" && Str(data.Get("type")) == "Font" {
+		b.fonts.Push(Str(data.Get("response").Get("url")))
+	}
+}
+
+fun Call(b: ^Browser, method: String, params: String) -> ^json.JsonValue {
+	b.seq += 1
+	let id = b.seq
+	let tab = if b.session == "" { "" } else { ",\"sessionId\":" + Quote(b.session) }
+	let req = "{\"id\":${id},\"method\":\"${method}\",\"params\":${params}${tab}}"
+	if let .Err(e) = b.conn.SendText(req) {
+		panic (method + " send failed: " + e)
+	}
+	for !b.conn.IsClosed() {
+		match b.conn.ReadEvent() {
+			.Ok(.Text(raw)) => {
+				let msg = json.JsonValue.Parse(raw)
+				if Int(msg.Get("id")) == id {
+					let err = msg.Get("error")
+					if Str(err.Get("message")) != "" {
+						panic (method + " failed: " + err.Stringify())
+					}
+					return msg.Get("result")
+				}
+				Notify(b, msg)
+			}
+			.Ok(.Close(_, why)) => panic (method + " browser closed: " + why)
+			.Ok(_) => {}
+			.Err(e) => panic (method + " read failed: " + e)
+		}
+	}
+	panic (method + ": DevTools disconnected")
+}
+
+fun Command(b: ^Browser, method: String, params: String) {
+	_ = Call(b, method, params)
+}
+
+fun OpenTab(b: ^Browser) {
+	b.session = ""
+	let ctx = Call(b, "Target.createBrowserContext", "{\"disposeOnDetach\":true}")
+	let isolated = Quote(Str(ctx.Get("browserContextId")))
+	let target = Call(b, "Target.createTarget", "{\"url\":\"about:blank\",\"browserContextId\":${isolated}}")
+	let id = Quote(Str(target.Get("targetId")))
+	let result = Call(b, "Target.attachToTarget", "{\"targetId\":${id},\"flatten\":true}")
+	b.session = Str(result.Get("sessionId"))
+	if b.session == "" {
+		panic "Could not attach to Chromium"
+	}
+	for domain in ["Page", "DOM", "Runtime", "Network", "Log", "CSS"] {
+		Command(b, domain + ".enable", "{}")
+	}
+	b.root = 0
+	b.fonts.Clear()
+}

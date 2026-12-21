@@ -1,0 +1,136 @@
+//! Native integration checks for the compiled static site.
+//! Uses a new Chromium profile, never a personal browser session.
+import std.fs
+import std.net
+import std.os
+import std.process
+import std.strings
+import std.time
+import ws
+
+fun Chromium() -> String {
+	let configured = os.Env("CHROME")
+	if configured != "" { return configured }
+	if BuildTarget.OS == .Windows {
+		let local = os.Env("LOCALAPPDATA")
+		let cache = os.LookupEnv("PLAYWRIGHT_BROWSERS_PATH") ?? "${local}/ms-playwright"
+		if let .Ok(entries) = fs.ListEntries(cache) {
+			for name in entries {
+				let bin = cache + "/" + name + "/chrome-headless-shell-win64/chrome-headless-shell.exe"
+				if name.StartsWith("chromium_headless_shell-") && fs.Exists(bin) { return bin }
+			}
+		}
+		for base in [os.Env("ProgramFiles"), local, os.Env("ProgramFiles(x86)")] {
+			let chrome = base + "/Google/Chrome/Application/chrome.exe"
+			if fs.Exists(chrome) { return chrome }
+		}
+	} else if os.HostOS() == "macos" {
+		return "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+	}
+	"chromium"
+}
+
+fun Launch(profile: String, done: Channel[String]) {
+	var cmd = process.Command.New(Chromium())
+	cmd.Arg("--headless")
+	cmd.Arg("--no-first-run")
+	cmd.Arg("--no-default-browser-check")
+	cmd.Arg("--disable-background-networking")
+	cmd.Arg("--disable-extensions")
+	cmd.Arg("--disable-logging")
+	cmd.Arg("--remote-debugging-address=127.0.0.1")
+	cmd.Arg("--remote-debugging-port=0")
+	cmd.Arg("--user-data-dir=" + profile)
+	cmd.Arg("about:blank")
+	let result = match cmd.Status() {
+		.Ok(code) => "Chromium exited with code ${code}"
+		.Err(e) => e.ToString()
+	}
+	// Release the private directory even when the executable fails to start.
+	if let .Err(e) = fs.RemoveAll(profile) {
+		os.WriteStderr("[e2e] Could not remove temporary profile: " + e.ToString() + "\n")
+	}
+	_ = done <- result
+}
+
+fun Attach(profile: String, done: Channel[String]) -> ^Browser {
+	let start = time.Instant.Now()
+	for start.Elapsed().AsMillis() < 15000 {
+		if let .Ok(reason) = done.TryRecv() {
+			panic (reason + ". Set CHROME to a Chromium executable.")
+		}
+		if let .Ok(raw) = fs.ReadText(profile + "/DevToolsActivePort") {
+			let lines = raw.Split("\n")
+			let port = I64.Parse(lines.Get(0) ?? "") ?? 0
+			let path = (lines.Get(1) ?? "").Trim()
+			if port > 0 && path.StartsWith("/devtools/browser/") {
+				let url = "ws://127.0.0.1:${port}${path}"
+				if let .Ok(conn) = ws.Connect(url) {
+					return box Browser{ conn: conn; fonts: [] }
+				}
+			}
+		}
+		time.SleepMillis(30)
+	}
+	panic "Timed out waiting for the test Chromium profile. Check CHROME."
+}
+
+fun WithBrowser(url: String) {
+	let root = os.Cwd() ?? ""
+	if root == "" {
+		panic "Board working directory unavailable"
+	}
+	let profile = root + "/.lin/tmp/board-e2e-" + time.NowNanos().ToString()
+	if fs.Exists(profile) {
+		panic "Test profile already exists"
+	}
+	if let .Err(e) = fs.EnsureDir(profile) {
+		panic e.ToString()
+	}
+	let done = Channel[String].New(1)
+	let processTask = spawn Launch(profile, done)
+	let b = Attach(profile, done)
+	defer {
+		_ = b.conn.SendText("{\"id\":0,\"method\":\"Browser.close\"}")
+		b.conn.Shutdown()
+		processTask.Join()
+	}
+	OpenTab(b)
+	Viewport(b, 1440, 900, false)
+	Load(b, url)
+	Desktop(b, url)
+	Inspector(b)
+	Mobile(b, url)
+}
+
+fun Run() {
+	let pages = Assets()
+	var listener = match net.TcpListener.Listen("127.0.0.1", 0) {
+		.Ok(v) => v
+		.Err(e) => panic e
+	}
+	defer {
+		listener.Close()
+	}
+	let port = listener.Port()
+	let stop = Channel[Bool].New(1)
+	let server = spawn ServeSite(listener, pages, stop)
+	defer {
+		_ = stop <- true
+		if let .Ok(socket) = net.TcpStream.Connect("127.0.0.1", port) {
+			var wake = socket
+			wake.Close()
+			server.Join()
+		}
+	}
+	WithBrowser("http://127.0.0.1:${port}/")
+}
+
+pub fun Main() -> I32 {
+	if let .Err(e) = recover { Run() } {
+		os.WriteStderr("[e2e] " + e + "\n")
+		return 1
+	}
+	Println("Board browser checks passed")
+	0
+}

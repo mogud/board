@@ -9,9 +9,8 @@ let onClose = () => {
 let noop = () => {}
 
 let onKeyDown = (ev: dom.Event) => {
-	if ev.key == "Escape" {
-		store.commandPaletteOpen.Set(false)
-	} else if ev.key == "Enter" {
+	if ev.key == "Enter" && !ev.isComposing {
+		dom.PreventDefault()
 		let cmds = store.filteredCommands.Get()
 		if let .Some(first) = cmds.Get(0) {
 			store.RunCommand(first)
@@ -22,14 +21,14 @@ let onKeyDown = (ev: dom.Event) => {
 
 <template>
 	<div id="palette-backdrop" class="overlay-backdrop palette-backdrop" :data-theme="store.theme.Get()" @click="onClose">
-		<div id="command-palette" class="palette-panel" @click.stop="noop">
+		<div id="command-palette" class="palette-panel" data-loom="command_palette" role="dialog" aria-modal="true" aria-label="Commands" @click.stop="noop">
 			<div class="palette-input-row">
 				<span class="palette-icon">⌘</span>
 				<input
 					id="palette-input"
 					type="text"
 					class="palette-input"
-					placeholder="Type a command or jump to an issue..."
+					placeholder="Search commands or issues…"
 					v-model="store.commandQuery"
 					@keydown="onKeyDown"
 				/>

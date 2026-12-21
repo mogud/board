@@ -1,0 +1,8 @@
+[package]
+name = "board_e2e"
+version = "0.1.0"
+lin = ">=0.19.2"
+entry = "src"
+
+[dependencies]
+"lin-community/ws" = "^0.1.1"

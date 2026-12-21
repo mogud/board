@@ -2,36 +2,43 @@ set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
 ext := if os() == "windows" { ".exe" } else { "" }
 lin_home := env("LIN_HOME", home_directory() / ".lin")
-shim_lin := lin_home / "bin" / ("lin" + ext)
-lin := env("LIN_BIN", if path_exists(shim_lin) == "true" { shim_lin } else { "lin" })
+local_lin := lin_home / "toolchains" / "0.19.2" / "bin" / ("lin" + ext)
+lin := env("LIN_BIN", if path_exists(local_lin) == "true" { local_lin } else { "lin" })
+run_lin := if os() == "windows" { '& "' + lin + '"' } else { quote(lin) }
 
 default:
     @just --list
 
-# 编译 .loom 单文件组件、打包 dist/board.mjs 与 dist/lin-web.mjs
+# 编译 .loom 单文件组件，在 dist 生成完整静态站点
 build:
-    node scripts/build.mjs
+    {{run_lin}} run scripts/build.lin
 
 # 静态预览服务器（默认 http://127.0.0.1:5173）
 preview port="5173": build
-    node .lin/deps/loom/scripts/dev-server.mjs --root . --entry . --port {{port}} --no-watch
+    node .lin/deps/loom/scripts/dev-server.mjs --root dist --port {{port}} --static
 
 # 开发监听模式（改 .loom / .lin / .css 自动重编与热刷新）
 dev port="5173": build
-    node .lin/deps/loom/scripts/dev-server.mjs --root . --entry . --out dist/board.mjs --port {{port}}
+    node .lin/deps/loom/scripts/dev-server.mjs --root . --entry . --lin "{{lin}}" --out dist/board.mjs --port {{port}}
 
 # 代码格式化
 fmt:
-    {{lin}} fmt -w src
+    {{run_lin}} fmt -w src scripts
 
 # 格式与类型检查
 check:
-    {{lin}} fmt --check src
-    {{lin}} check --deny-warnings
+    {{run_lin}} fmt --check src scripts
+    {{run_lin}} check scripts/build.lin --deny-warnings
+    {{run_lin}} check --deny-warnings
 
 # 运行 Native 无头单测
 test *args:
-    {{lin}} test --no-cache {{args}}
+    {{run_lin}} test --no-cache {{args}}
 
 # 完整校验
-verify: check test build
+verify: build check test
+
+# Lin 通过 DevTools 协议直接驱动本地 Chromium
+e2e: build
+    {{run_lin}} check scripts/e2e --deny-warnings
+    {{run_lin}} run scripts/e2e

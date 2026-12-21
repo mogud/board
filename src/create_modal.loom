@@ -50,12 +50,6 @@ let onSubmit = () => {
 	})
 }
 
-let onTitleKey = (ev: dom.Event) => {
-	if ev.key == "Escape" {
-		store.CloseCreateModal()
-	}
-}
-
 let titleError = () => {
 	if !titleField.Touched() { return "" }
 	titleField.Error() ?? ""
@@ -64,7 +58,7 @@ let titleError = () => {
 
 <template>
 	<div id="create-modal-backdrop" class="overlay-backdrop modal-backdrop" :data-theme="store.theme.Get()" @click="onClose">
-		<form id="create-modal" class="modal-panel" @click.stop="noop" @submit.prevent="onSubmit">
+		<form id="create-modal" class="modal-panel" role="dialog" aria-modal="true" aria-label="New issue" data-loom="create_modal" @click.stop="noop" @submit.prevent="onSubmit">
 			<div class="modal-header">
 				<h2 class="modal-title">New Issue</h2>
 				<button id="create-close-btn" type="button" class="icon-close" aria-label="Close" @click="onClose">×</button>
@@ -76,9 +70,8 @@ let titleError = () => {
 					id="create-title-input"
 					type="text"
 					class="text-input"
-					placeholder="e.g. Add keyboard navigation to board"
+					placeholder="e.g. Add keyboard shortcuts"
 					v-model="titleField.ValueSignal()"
-					@keydown="onTitleKey"
 				/>
 				<p id="create-title-error" class="field-error" v-if="titleError().Len() > 0">{{ titleError() }}</p>
 

@@ -9,7 +9,7 @@ let onQuickAdd = () => {
 </script>
 
 <template>
-	<section :id='"col-${status}"' class="kanban-col">
+	<section :id='"col-${status}"' class="kanban-col" data-loom="kanban_column" :data-status="status">
 		<div class="col-header">
 			<div class="col-title-wrap">
 				<span
@@ -27,11 +27,12 @@ let onQuickAdd = () => {
 
 		<div class="col-body">
 			<div class="col-empty" v-if="tasksComp.Get().Len() == 0">No matching issues</div>
-			<div class="card-list" v-else>
+			<div class="card-list">
 				<TaskCard
 					v-for="(t: Issue) in tasksComp.Get()"
 					:key="t.id"
 					v-signal="sig: reactivity.Signal[Issue]"
+					v-equal="SameIssue"
 					:store="store"
 					:taskSig="sig"
 				/>

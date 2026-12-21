@@ -15,7 +15,8 @@ pub fun TopBar(store: BoardStore) -> loom.View {
 	let onReset = () => { store.ResetDemo() }
 
 	let onSearchKey = (ev: dom.Event) => {
-		if ev.key == "Escape" {
+		if ev.key == "Escape" && !ev.isComposing && store.searchQuery.Peek().Len() > 0 {
+			dom.PreventDefault()
 			store.searchQuery.Set("")
 		}
 	}
@@ -27,7 +28,7 @@ pub fun TopBar(store: BoardStore) -> loom.View {
 
 	let __div_0 = loom.Div().Class("brand-mark").Text("L")
 	let __h1_1 = loom.H1().Class("brand-title").Text("Lin Board")
-	let __span_2 = loom.Span().Class("brand-sub").Text("Zero-VDOM Signals · Loom SFC")
+	let __span_2 = loom.Span().Class("brand-sub").Text("Built with Lin · Loom")
 	let __div_3 = loom.Div().Class("brand-copy").ChildEl(__h1_1).ChildEl(__span_2)
 	let __span_4 = loom.Span().Class("progress-dot")
 	let __span_5 = loom.Span().DynText(() => "${store.doneCount.Get()}").Text("/").DynText(() => "${store.totalCount.Get()}").Text(" Done · ").DynText(() => "${store.progressPercent.Get()}").Text("%")
@@ -41,22 +42,27 @@ pub fun TopBar(store: BoardStore) -> loom.View {
 		_ = ev
 		onOpenPalette()
 	}).ChildEl(__span_10).ChildEl(__span_11)
-	let __button_13 = loom.Button().Id("export-btn").Type("button").Class("btn btn-ghost").OnClick((ev: dom.Event) => {
+	let __span_13 = loom.Span().Attr("aria-hidden", "true").Class("inspect-icon")
+	let __button_14 = loom.Button().Id("inspect-btn").Type("button").Class("btn btn-ghost inspect-btn").DynAttrStr("aria-pressed", () => "${store.inspector.open.Get()}").OnClick((ev: dom.Event) => {
+		_ = ev
+		store.inspector.Toggle()
+	}).ChildEl(__span_13).Text("Inspect")
+	let __button_15 = loom.Button().Id("export-btn").Type("button").Class("btn btn-ghost").OnClick((ev: dom.Event) => {
 		_ = ev
 		onExport()
 	}).Text("Export .md")
-	let __button_14 = loom.Button().Id("theme-toggle-btn").Type("button").Class("btn btn-ghost").OnClick((ev: dom.Event) => {
+	let __button_16 = loom.Button().Id("theme-toggle-btn").Type("button").Class("btn btn-ghost").OnClick((ev: dom.Event) => {
 		_ = ev
 		onToggleTheme()
 	}).DynText(() => "${themeLabel()}")
-	let __button_15 = loom.Button().Id("reset-btn").Type("button").Class("btn btn-ghost").OnClick((ev: dom.Event) => {
+	let __button_17 = loom.Button().Id("reset-btn").Type("button").Class("btn btn-ghost").OnClick((ev: dom.Event) => {
 		_ = ev
 		onReset()
 	}).Text("Reset")
-	let __button_16 = loom.Button().Id("new-issue-btn").Type("button").Class("btn btn-primary").OnClick((ev: dom.Event) => {
+	let __button_18 = loom.Button().Id("new-issue-btn").Type("button").Class("btn btn-primary").OnClick((ev: dom.Event) => {
 		_ = ev
 		onOpenNew()
 	}).Text("+ New Issue")
-	let __div_17 = loom.Div().Class("top-actions").ChildEl(__div_9).ChildEl(__button_12).ChildEl(__button_13).ChildEl(__button_14).ChildEl(__button_15).ChildEl(__button_16)
-	loom.Header().Id("top-bar").Class("top-bar").ChildEl(__div_7).ChildEl(__div_17).Build()
+	let __div_19 = loom.Div().Class("top-actions").ChildEl(__div_9).ChildEl(__button_12).ChildEl(__button_14).ChildEl(__button_15).ChildEl(__button_16).ChildEl(__button_17).ChildEl(__button_18)
+	loom.Header().Id("top-bar").Class("top-bar").Attr("data-loom", "top_bar").ChildEl(__div_7).ChildEl(__div_19).Build()
 }

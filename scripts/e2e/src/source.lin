@@ -1,0 +1,53 @@
+//! Compare the actual inspector text against every local SFC. Use the native
+//! select and a real wheel event so this also covers follow/pin and scrolling.
+import std.fs
+import std.strings
+
+fun Source(b: ^Browser, name: String) {
+	let id = Node(b, "#source-file option:checked")
+	Equal(Attribute(b, id, "value"), name, "Selected component")
+	let actual = Text(b, "#component-source code")
+	let expected = ReadFile("src/" + name + ".loom")
+	Check(actual == expected, "Source mismatch for " + name + ".loom")
+}
+
+fun Inspector(b: ^Browser) {
+	Click(b, "#inspect-btn")
+	Click(b, "#source-toggle")
+	Click(b, "#prio-high")
+	Source(b, "filter_bar")
+	let pane = Box(b, "#component-source")
+	let start = Box(b, "#component-source code").y
+	let x = pane.x + 150
+	let y = pane.y + pane.height / 2
+	Command(b, "Input.dispatchMouseEvent", "{\"type\":\"mouseWheel\",\"x\":${x},\"y\":${y},\"deltaX\":0,\"deltaY\":600}")
+	Wait("source scroll", () => Box(b, "#component-source code").y < start)
+
+	let options = Items(Call(b, "DOM.querySelectorAll", Selector(b, "#source-file option")).Get("nodeIds"))
+	let files = fs.ListWithExt("src", ".loom") ?? []
+	Check(options.Len() == files.Len() && files.Len() > 0, "Missing source options")
+	let remaining: Set[String] = []
+	for file in files {
+		remaining.Add(file)
+	}
+	Focus(b, "#source-file")
+	for i in 0..options.Len() {
+		let name = Attribute(b, Int(options[i]), "value")
+		Check(remaining.Has(name + ".loom"), "Unexpected or duplicate source option " + name)
+		_ = remaining.Delete(name + ".loom")
+		if i == 0 {
+			Key(b, "Home", 0)
+		} else {
+			Key(b, "ArrowDown", 0)
+		}
+		Source(b, name)
+		Check(Box(b, "#component-source code").y == start, "Source did not scroll to the top")
+	}
+	Key(b, "Home", 0)
+	let pinned = Attribute(b, Int(options[0]), "value")
+	Click(b, "#prio-all")
+	Source(b, pinned)
+	Key(b, "Escape", 0)
+	Check(Find(b, "#inspector") == 0, "Inspector did not close")
+	Println("[e2e] Matched ${options.Len()} .loom sources, including follow, scroll reset and pinning")
+}
