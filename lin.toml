@@ -1,12 +1,12 @@
 [package]
 name = "board"
-version = "0.1.0"
-lin = ">=0.19.2"
+version = "0.1.1"
+lin = ">=0.20.0"
 entry = "src"
 description = "Linear-inspired Kanban board showcasing Lin's zero-VDOM reactive web stack (Loom + Web)."
 description_zh = "类 Linear 风格的现代任务看板，展示 Lin 零 VDOM 响应式 Web 前端能力（Loom + Web）。"
 license = "Apache-2.0"
 
 [dependencies]
-"lin-community/loom" = "^0.2.0"
-"lin-community/web" = "^0.2.0"
+"lin-community/loom" = "^0.2.1"
+"lin-community/web" = "^0.2.1"

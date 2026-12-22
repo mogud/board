@@ -1,4 +1,4 @@
-//! Run from the Board root with Lin 0.19.2. Loom owns the SFC compiler,
+//! Run from the Board root with Lin 0.20.0. Loom owns the SFC compiler,
 //! Web owns the browser glue, and this tool stages a self-contained site.
 import std.fs
 import std.io
@@ -6,7 +6,7 @@ import std.os
 import std.process
 import std.strings
 
-const VERSION = "0.19.2"
+const VERSION = "0.20.0"
 
 fun LinBin() -> String {
 	if let .Some(bin) = os.LookupEnv("LIN_BIN") {
@@ -37,7 +37,7 @@ fun GeneratedFiles(dir: String, var files: List[String]) -> Unit ! io.IoError {
 			continue
 		}
 		let path = "${dir}/${name}"
-		if fs.IsDirectory(path) {
+		if fs.IsDir(path) {
 			try GeneratedFiles(path, var files)
 		} else if name.EndsWith(".loom") {
 			files.Push(path.Slice(0, path.Len() - 5) + ".lin")
@@ -63,7 +63,7 @@ fun Build() -> Unit ! io.IoError {
 	let info = try version.Output()
 	let line = info.stdout.Trim()
 	let expected = "lin ${VERSION}"
-	if !info.Success() || line != expected && !line.StartsWith(expected + " ") {
+	if !info.IsSuccess() || line != expected && !line.StartsWith(expected + " ") {
 		return .Err(io.IoError.New(.Other, "Expected ${expected}, got ${line}. Check LIN_BIN. ${info.stderr}"))
 	}
 

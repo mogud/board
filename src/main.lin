@@ -33,7 +33,7 @@ fun BindBoardKeys(store: BoardStore) {
 				return
 			}
 			dom.PreventDefault()
-		} else if (ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.ToLower() == "k" {
+		} else if (ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.ToAsciiLower() == "k" {
 			dom.PreventDefault()
 			if !ev.repeat {
 				CancelDrag(store.drag)

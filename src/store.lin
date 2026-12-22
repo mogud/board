@@ -356,7 +356,7 @@ pub fun CreateBoardStore() -> BoardStore {
 
 	let filteredTasks = reactivity.Computed.New(() => {
 		let list = tasks.Get()
-		let q = searchQuery.Get().Trim().ToLower()
+		let q = searchQuery.Get().Trim().ToAsciiLower()
 		let prio = filterPriority.Get()
 		let tag = filterTag.Get()
 		var out = List[Issue].New()
@@ -365,7 +365,7 @@ pub fun CreateBoardStore() -> BoardStore {
 				if prio != "all" && t.priority != prio { continue }
 				if tag != "all" && t.tag != tag { continue }
 				if q.Len() > 0 {
-					let hay = "${t.code} ${t.title} ${t.description} ${t.tag} ${t.assignee}".ToLower()
+					let hay = "${t.code} ${t.title} ${t.description} ${t.tag} ${t.assignee}".ToAsciiLower()
 					if !hay.Contains(q) { continue }
 				}
 				out.Push(t)
@@ -399,7 +399,7 @@ pub fun CreateBoardStore() -> BoardStore {
 	})
 
 	let filteredCommands = reactivity.Computed.New(() => {
-		let q = commandQuery.Get().Trim().ToLower()
+		let q = commandQuery.Get().Trim().ToAsciiLower()
 		var all = List[CommandItem].New()
 		all.Push(CommandItem{
 			id: "new-issue"
@@ -468,7 +468,7 @@ pub fun CreateBoardStore() -> BoardStore {
 		var matched = List[CommandItem].New()
 		for i in 0..all.Len() {
 			if let .Some(c) = all.Get(i) {
-				let hay = "${c.label} ${c.category} ${c.hint}".ToLower()
+				let hay = "${c.label} ${c.category} ${c.hint}".ToAsciiLower()
 				if hay.Contains(q) {
 					matched.Push(c)
 				}
@@ -590,7 +590,7 @@ def BoardStore {
 		let id = self.counter.nextId
 		self.counter.nextId += 1
 		let code = "LIN-${id}"
-		let cleanAssignee = if assignee.Trim().Len() > 0 { assignee.Trim().ToUpper() } else { "MG" }
+		let cleanAssignee = if assignee.Trim().Len() > 0 { assignee.Trim().ToAsciiUpper() } else { "MG" }
 		let task = Issue{
 			id: id
 			code: code
@@ -650,7 +650,7 @@ def BoardStore {
 		let newStatus = self.editStatus.Peek()
 		let newPrio = self.editPriority.Peek()
 		let newTag = self.editTag.Peek()
-		let newAssignee = if self.editAssignee.Peek().Trim().Len() > 0 { self.editAssignee.Peek().Trim().ToUpper() } else { "MG" }
+		let newAssignee = if self.editAssignee.Peek().Trim().Len() > 0 { self.editAssignee.Peek().Trim().ToAsciiUpper() } else { "MG" }
 
 		self.tasks.Update((list: List[Issue]) => {
 			var out = List[Issue].New()

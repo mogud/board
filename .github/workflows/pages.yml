@@ -27,7 +27,7 @@ jobs:
       - name: Install Lin
         shell: bash
         run: |
-          curl -fsSL https://linlang-dev.github.io/lin/install.sh | LIN_VERSION=0.19.2 LIN_NO_MODIFY_PATH=1 sh
+          curl -fsSL https://linlang-dev.github.io/lin/install.sh | LIN_VERSION=0.20.0 LIN_NO_MODIFY_PATH=1 sh
           echo "$HOME/.lin/bin" >> "$GITHUB_PATH"
 
       - name: Build static site

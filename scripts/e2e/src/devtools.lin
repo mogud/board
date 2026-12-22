@@ -8,23 +8,27 @@ fun Quote(s: String) -> String {
 	json.JsonValue.Str(s).Stringify()
 }
 
-fun Str(v: ^json.JsonValue) -> String {
-	match *v {
+fun Field(v: json.JsonValue, key: String) -> json.JsonValue {
+	v.Get(key) ?? json.JsonValue.Null
+}
+
+fun Str(v: json.JsonValue) -> String {
+	match v {
 		.Str(s) => s
 		_ => ""
 	}
 }
 
-fun Int(v: ^json.JsonValue) -> I64 {
-	match *v {
+fun Int(v: json.JsonValue) -> I64 {
+	match v {
 		.Int(n) => n
 		.Float(n) => n as I64
 		_ => 0
 	}
 }
 
-fun Items(v: ^json.JsonValue) -> List[^json.JsonValue] {
-	match *v {
+fun Items(v: json.JsonValue) -> List[json.JsonValue] {
+	match v {
 		.Arr(values) => values
 		_ => panic ("Expected an array, got " + v.Stringify())
 	}
@@ -43,32 +47,32 @@ struct Browser {
 	fonts: List[String]
 }
 
-fun Notify(b: ^Browser, msg: ^json.JsonValue) {
-	if Str(msg.Get("sessionId")) != b.session { return }
-	let event = Str(msg.Get("method"))
-	let data = msg.Get("params")
+fun Notify(b: ^Browser, msg: json.JsonValue) {
+	if Str(Field(msg, "sessionId")) != b.session { return }
+	let event = Str(Field(msg, "method"))
+	let data = Field(msg, "params")
 	if event == "DOM.documentUpdated" {
 		b.root = 0
 	} else if event == "Page.loadEventFired" {
 		b.loaded = true
 	} else if event == "Runtime.exceptionThrown" || event == "Inspector.targetCrashed" {
 		panic (event + ": " + data.Stringify())
-	} else if event == "Runtime.consoleAPICalled" && Str(data.Get("type")) == "error" {
+	} else if event == "Runtime.consoleAPICalled" && Str(Field(data, "type")) == "error" {
 		panic ("Browser console error: " + data.Stringify())
-	} else if event == "Log.entryAdded" && Str(data.Get("entry").Get("level")) == "error" {
-		panic ("Browser log: " + data.Get("entry").Stringify())
+	} else if event == "Log.entryAdded" && Str(Field(Field(data, "entry"), "level")) == "error" {
+		panic ("Browser log: " + Field(data, "entry").Stringify())
 	} else if event == "Animation.animationStarted" {
 		b.animations += 1
 		// CSS transitions on the grip do not prove that the cards moved.
-		if Str(data.Get("animation").Get("type")) == "WebAnimation" {
+		if Str(Field(Field(data, "animation"), "type")) == "WebAnimation" {
 			b.webAnimations += 1
 		}
-	} else if event == "Network.responseReceived" && Str(data.Get("type")) == "Font" {
-		b.fonts.Push(Str(data.Get("response").Get("url")))
+	} else if event == "Network.responseReceived" && Str(Field(data, "type")) == "Font" {
+		b.fonts.Push(Str(Field(Field(data, "response"), "url")))
 	}
 }
 
-fun Call(b: ^Browser, method: String, params: String) -> ^json.JsonValue {
+fun Call(b: ^Browser, method: String, params: String) -> json.JsonValue {
 	b.seq += 1
 	let id = b.seq
 	let tab = if b.session == "" { "" } else { ",\"sessionId\":" + Quote(b.session) }
@@ -79,13 +83,13 @@ fun Call(b: ^Browser, method: String, params: String) -> ^json.JsonValue {
 	for !b.conn.IsClosed() {
 		match b.conn.ReadEvent() {
 			.Ok(.Text(raw)) => {
-				let msg = json.JsonValue.Parse(raw)
-				if Int(msg.Get("id")) == id {
-					let err = msg.Get("error")
-					if Str(err.Get("message")) != "" {
+				let msg = json.JsonValue.Parse(raw) ?? json.JsonValue.Null
+				if Int(Field(msg, "id")) == id {
+					let err = Field(msg, "error")
+					if Str(Field(err, "message")) != "" {
 						panic (method + " failed: " + err.Stringify())
 					}
-					return msg.Get("result")
+					return Field(msg, "result")
 				}
 				Notify(b, msg)
 			}
@@ -104,11 +108,11 @@ fun Command(b: ^Browser, method: String, params: String) {
 fun OpenTab(b: ^Browser) {
 	b.session = ""
 	let ctx = Call(b, "Target.createBrowserContext", "{\"disposeOnDetach\":true}")
-	let isolated = Quote(Str(ctx.Get("browserContextId")))
+	let isolated = Quote(Str(Field(ctx, "browserContextId")))
 	let target = Call(b, "Target.createTarget", "{\"url\":\"about:blank\",\"browserContextId\":${isolated}}")
-	let id = Quote(Str(target.Get("targetId")))
+	let id = Quote(Str(Field(target, "targetId")))
 	let result = Call(b, "Target.attachToTarget", "{\"targetId\":${id},\"flatten\":true}")
-	b.session = Str(result.Get("sessionId"))
+	b.session = Str(Field(result, "sessionId"))
 	if b.session == "" {
 		panic "Could not attach to Chromium"
 	}

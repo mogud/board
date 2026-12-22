@@ -4,11 +4,19 @@ import std.fs
 import std.http
 import std.net
 import std.strings
+import std.time
 
 fun ReadFile(name: String) -> String {
 	match fs.ReadText(name) {
 		.Ok(content) => content
 		.Err(e) => panic e.ToString()
+	}
+}
+
+fun FormatResponse(res: http.Response) -> String {
+	match res.Format() {
+		.Ok(s) => s
+		.Err(e) => panic e.message
 	}
 }
 
@@ -23,7 +31,7 @@ fun Assets() -> Map[String, String] {
 		let response = http.Response.Ok(body)
 		response.headers.Set("Content-Type", mime)
 		response.headers.Set("Cache-Control", "no-store")
-		pages.Set("/" + file, response.Format())
+		pages.Set("/" + file, FormatResponse(response))
 	}
 	pages
 }
@@ -33,20 +41,22 @@ fun ServeAsset(stream: net.TcpStream, pages: Map[String, String]) {
 	defer {
 		conn.Close()
 	}
-	conn.SetReadTimeoutMs(3000)
-	conn.SetWriteTimeoutMs(5000)
+	conn.SetReadTimeout(time.Duration.FromMillis(3000))
+	conn.SetWriteTimeout(time.Duration.FromMillis(5000))
+	let reqBuf: List[U8] = []
 	var request = ""
 	for !request.Contains("\r\n\r\n") {
-		let part = conn.Recv(8192) ?? ""
-		if part == "" || request.Len() > 16384 { return }
-		request += part
+		let got = conn.Read(reqBuf, 8192) ?? 0
+		if got == 0 || reqBuf.Len() > 16384 { return }
+		request = String.FromBytes(reqBuf.AsSlice())
 	}
 	if let .Ok(req) = http.ParseRequest(request) {
 		let path = if req.path == "/" { "/index.html" } else { req.path }
-		let data = pages.Get(path) ?? http.Response.NotFound("Not found").Format()
+		let data = pages.Get(path) ?? FormatResponse(http.Response.NotFound("Not found"))
+		let bytes = data.Bytes()
 		var sent = 0
-		for sent < data.Len() {
-			let n = conn.Send(data.Slice(sent, data.Len())) ?? 0
+		for sent < bytes.Len() {
+			let n = conn.Write(bytes[sent..bytes.Len()]) ?? 0
 			if n == 0 { return }
 			sent += n
 		}
@@ -54,8 +64,9 @@ fun ServeAsset(stream: net.TcpStream, pages: Map[String, String]) {
 }
 
 fun ServeSite(listener: net.TcpListener, pages: Map[String, String], stop: Channel[Bool]) {
+	var ln = listener
 	for {
-		match listener.Accept() {
+		match ln.Accept() {
 			.Err(_) => return
 			.Ok(client) => {
 				if let .Ok(_) = stop.TryRecv() {

@@ -8,7 +8,7 @@ import std.strings
 import web.dom
 
 @Embed("*.loom")
-const SOURCES: embed.FS
+const SOURCES: embed.Fs
 
 struct Inspector {
 	open: reactivity.Signal[Bool]

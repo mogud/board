@@ -8,7 +8,7 @@ fun Metric(b: ^Browser, name: String) -> I64 {
 
 fun Order(b: ^Browser, column: String, expected: String) {
 	let query = Selector(b, "#col-" + column + " .task-slot")
-	let nodes = Items(Call(b, "DOM.querySelectorAll", query).Get("nodeIds"))
+	let nodes = Items(Field(Call(b, "DOM.querySelectorAll", query), "nodeIds"))
 	var order = ""
 	for id in nodes {
 		if order != "" {
@@ -24,8 +24,8 @@ fun Typography(b: ^Browser, url: String) {
 		Wait("Inter Variable on " + css, () => {
 			let fonts = Call(b, "CSS.getPlatformFontsForNode", Target(b, css))
 			var found = false
-			for font in Items(fonts.Get("fonts")) {
-				if Str(font.Get("familyName")).StartsWith("Inter") && font.Get("isCustomFont").Stringify() == "true" {
+			for font in Items(Field(fonts, "fonts")) {
+				if Str(Field(font, "familyName")).StartsWith("Inter") && Field(font, "isCustomFont").Stringify() == "true" {
 					found = true
 				}
 			}
@@ -71,7 +71,7 @@ fun Desktop(b: ^Browser, url: String) {
 	CheckLifecycle(b)
 	let listeners = Metric(b, "listeners")
 	Click(b, "#metrics-reset")
-	let original = Int(Describe(b, Node(b, "#task-card-104")).Get("backendNodeId"))
+	let original = Int(Field(Describe(b, Node(b, "#task-card-104")), "backendNodeId"))
 	Drag(b, 104, "#task-card-103", 10)
 	WaitFor(b, "[data-task='103'].drop-here")
 	Check(Metric(b, "listeners") == listeners + 4, "Missing drag listeners")
@@ -79,7 +79,7 @@ fun Desktop(b: ^Browser, url: String) {
 	Drop(b)
 	AtRest(b, 104)
 	Order(b, "in_review", "104 103")
-	let current = Int(Describe(b, Node(b, "#task-card-104")).Get("backendNodeId"))
+	let current = Int(Field(Describe(b, Node(b, "#task-card-104")), "backendNodeId"))
 	Check(original > 0 && original == current, "Reordering recreated LIN-104")
 	Check(Metric(b, "listeners") == listeners, "Drag listeners not released")
 	Check(Metric(b, "created") == 0 && Metric(b, "reused") == 8 && Metric(b, "moved") == 1 && Metric(b, "removed") == 0, "Expected keyed counters 0 / 8 / 1 / 0")

@@ -105,9 +105,9 @@ fun WithBrowser(url: String) {
 
 fun Run() {
 	let pages = Assets()
-	var listener = match net.TcpListener.Listen("127.0.0.1", 0) {
+	var listener = match net.TcpListener.Listen(net.SocketAddr.New(net.IpAddr.LocalhostV4(), 0u16)) {
 		.Ok(v) => v
-		.Err(e) => panic e
+		.Err(e) => panic e.message
 	}
 	defer {
 		listener.Close()
@@ -117,7 +117,7 @@ fun Run() {
 	let server = spawn ServeSite(listener, pages, stop)
 	defer {
 		_ = stop <- true
-		if let .Ok(socket) = net.TcpStream.Connect("127.0.0.1", port) {
+		if let .Ok(socket) = net.TcpStream.Connect(net.SocketAddr.New(net.IpAddr.LocalhostV4(), port)) {
 			var wake = socket
 			wake.Close()
 			server.Join()

@@ -2,7 +2,7 @@ set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
 ext := if os() == "windows" { ".exe" } else { "" }
 lin_home := env("LIN_HOME", home_directory() / ".lin")
-local_lin := lin_home / "toolchains" / "0.19.2" / "bin" / ("lin" + ext)
+local_lin := lin_home / "toolchains" / "0.20.0" / "bin" / ("lin" + ext)
 lin := env("LIN_BIN", if path_exists(local_lin) == "true" { local_lin } else { "lin" })
 run_lin := if os() == "windows" { '& "' + lin + '"' } else { quote(lin) }
 

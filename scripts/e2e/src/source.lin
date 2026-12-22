@@ -23,7 +23,7 @@ fun Inspector(b: ^Browser) {
 	Command(b, "Input.dispatchMouseEvent", "{\"type\":\"mouseWheel\",\"x\":${x},\"y\":${y},\"deltaX\":0,\"deltaY\":600}")
 	Wait("source scroll", () => Box(b, "#component-source code").y < start)
 
-	let options = Items(Call(b, "DOM.querySelectorAll", Selector(b, "#source-file option")).Get("nodeIds"))
+	let options = Items(Field(Call(b, "DOM.querySelectorAll", Selector(b, "#source-file option")), "nodeIds"))
 	let files = fs.ListWithExt("src", ".loom") ?? []
 	Check(options.Len() == files.Len() && files.Len() > 0, "Missing source options")
 	let remaining: Set[String] = []
