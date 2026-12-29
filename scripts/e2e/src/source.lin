@@ -20,8 +20,8 @@ fun Inspector(b: ^Browser) {
 	let start = Box(b, "#component-source code").y
 	let x = pane.x + 150
 	let y = pane.y + pane.height / 2
-	Command(b, "Input.dispatchMouseEvent", "{\"type\":\"mouseWheel\",\"x\":${x},\"y\":${y},\"deltaX\":0,\"deltaY\":600}")
-	Wait("source scroll", () => Box(b, "#component-source code").y < start)
+	Command(b, "Input.dispatchMouseEvent", #"{"type":"mouseWheel","x":$#{x},"y":$#{y},"deltaX":0,"deltaY":600}"#)
+	Wait("source scroll", => Box(b, "#component-source code").y < start)
 
 	let options = Items(Field(Call(b, "DOM.querySelectorAll", Selector(b, "#source-file option")), "nodeIds"))
 	let files = fs.ListWithExt("src", ".loom") ?? []

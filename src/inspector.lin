@@ -44,7 +44,9 @@ def Inspector {
 	}
 
 	fun SelectFile(self, name: String) {
-		if name == "" || !SOURCES.Has("${name}.loom") { return }
+		if name == "" || !SOURCES.Has("${name}.loom") {
+			return
+		}
 		if self.file.Peek() != name {
 			self.file.Set(name)
 			if let .Some(code) = dom.GetElementById("component-source") {
@@ -63,9 +65,11 @@ def Inspector {
 
 	fun LineNumbers(self) -> String {
 		let lines = self.Source().Split("\n")
-		var out = StringBuilder.New()
+		let out = StringBuilder.New()
 		for i in 0..lines.Len() {
-			if i == lines.Len() - 1 && lines.Get(i) == .Some("") { break }
+			if i == lines.Len() - 1 && lines.Get(i) == .Some("") {
+				break
+			}
 			out.Append("""
 				${i + 1}
 
@@ -75,7 +79,9 @@ def Inspector {
 	}
 
 	fun FollowTarget(self, target: dom.NodeId) {
-		if !self.follow.Peek() { return }
+		if !self.follow.Peek() {
+			return
+		}
 		var node = target
 		for node.IsValid() {
 			if let .Some(name) = dom.GetAttr(node, "data-loom") {
@@ -124,7 +130,7 @@ fun ResetMetrics(base: ^Baseline) {
 }
 
 fun WatchInspector(inspector: Inspector) {
-	reactivity.OnAfterFlush(() => inspector.Refresh())
+	reactivity.OnAfterFlush(=> inspector.Refresh())
 	let inspect = (ev: dom.Event) => inspector.FollowTarget(ev.target)
 	loom.ListenScoped(dom.DocumentBody(), "pointerdown", inspect)
 	loom.ListenScoped(dom.DocumentBody(), "focusin", inspect)

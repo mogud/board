@@ -9,6 +9,7 @@ rev = "d0ea485fe48745c506927f06dfce433ae2d3b0a3"
 pkg = "lin-community/loom"
 version = "0.2.1"
 registry = "https://linlang-dev.github.io/packages"
+deps = ["web"]
 
 [[package]]
 name = "web"

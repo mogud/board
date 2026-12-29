@@ -21,16 +21,17 @@ fun Order(b: ^Browser, column: String, expected: String) {
 
 fun Typography(b: ^Browser, url: String) {
 	for css in [".card-code", ".open-issue", ".card-desc", "#export-btn", "#search-input"] {
-		Wait("Inter Variable on " + css, () => {
+		Wait("Inter Variable on " + css) { =>
 			let fonts = Call(b, "CSS.getPlatformFontsForNode", Target(b, css))
 			var found = false
 			for font in Items(Field(fonts, "fonts")) {
-				if Str(Field(font, "familyName")).StartsWith("Inter") && Field(font, "isCustomFont").Stringify() == "true" {
+				if Str(Field(font, "familyName")).StartsWith("Inter") &&
+						Field(font, "isCustomFont").Stringify() == "true" {
 					found = true
 				}
 			}
 			found
-		})
+		}
 	}
 	Check(b.fonts.Len() == 1, "Expected a single local font request")
 	Equal(b.fonts[0], url + "assets/fonts/InterVariable.woff2", "Font URL")
@@ -82,7 +83,10 @@ fun Desktop(b: ^Browser, url: String) {
 	let current = Int(Field(Describe(b, Node(b, "#task-card-104")), "backendNodeId"))
 	Check(original > 0 && original == current, "Reordering recreated LIN-104")
 	Check(Metric(b, "listeners") == listeners, "Drag listeners not released")
-	Check(Metric(b, "created") == 0 && Metric(b, "reused") == 8 && Metric(b, "moved") == 1 && Metric(b, "removed") == 0, "Expected keyed counters 0 / 8 / 1 / 0")
+	Check(
+		Metric(b, "created") == 0 && Metric(b, "reused") == 8 && Metric(b, "moved") == 1 && Metric(b, "removed") == 0,
+		"Expected keyed counters 0 / 8 / 1 / 0",
+	)
 	Check(Metric(b, "writes") > 0 && Metric(b, "runs") > 0, "Reactivity counters stayed at zero")
 	Println("[e2e] Same-column drag reused all 8 cards and moved one")
 	Drag(b, 103, "#task-card-102", 10)

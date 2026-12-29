@@ -75,30 +75,54 @@ const STORAGE_KEY = "lin_board_tasks_v1"
 const THEME_STORAGE_KEY = "lin_board_theme_v1"
 
 pub fun PriorityLabel(p: String) -> String {
-	if p == "urgent" { return "Urgent" }
-	if p == "high" { return "High" }
-	if p == "medium" { return "Medium" }
+	if p == "urgent" {
+		return "Urgent"
+	}
+	if p == "high" {
+		return "High"
+	}
+	if p == "medium" {
+		return "Medium"
+	}
 	"Low"
 }
 
 pub fun StatusLabel(s: String) -> String {
-	if s == "backlog" { return "Backlog" }
-	if s == "in_progress" { return "In Progress" }
-	if s == "in_review" { return "In Review" }
+	if s == "backlog" {
+		return "Backlog"
+	}
+	if s == "in_progress" {
+		return "In Progress"
+	}
+	if s == "in_review" {
+		return "In Review"
+	}
 	"Done"
 }
 
 pub fun PrevStatus(s: String) -> String {
-	if s == "done" { return "in_review" }
-	if s == "in_review" { return "in_progress" }
-	if s == "in_progress" { return "backlog" }
+	if s == "done" {
+		return "in_review"
+	}
+	if s == "in_review" {
+		return "in_progress"
+	}
+	if s == "in_progress" {
+		return "backlog"
+	}
 	"backlog"
 }
 
 pub fun NextStatus(s: String) -> String {
-	if s == "backlog" { return "in_progress" }
-	if s == "in_progress" { return "in_review" }
-	if s == "in_review" { return "done" }
+	if s == "backlog" {
+		return "in_progress"
+	}
+	if s == "in_progress" {
+		return "in_review"
+	}
+	if s == "in_review" {
+		return "done"
+	}
 	"done"
 }
 
@@ -129,7 +153,9 @@ fun SerializeTasks(list: List[Issue]) -> String {
 
 fun ParseIntSafe(s: String, fallback: I64) -> I64 {
 	let trimmed = s.Trim()
-	if trimmed.Len() == 0 { return fallback }
+	if trimmed.Len() == 0 {
+		return fallback
+	}
 	var acc: I64 = 0
 	for i in 0..trimmed.Len() {
 		let ch = trimmed.Slice(i, i + 1)
@@ -161,11 +187,13 @@ fun ParseIntSafe(s: String, fallback: I64) -> I64 {
 }
 
 fun DeserializeTasks(raw: String) -> List[Issue] {
-	var out = List[Issue].New()
+	let out = List[Issue].New()
 	let lines = raw.Split("\n")
 	for i in 0..lines.Len() {
 		if let .Some(line) = lines.Get(i) {
-			if line.Trim().Len() == 0 { continue }
+			if line.Trim().Len() == 0 {
+				continue
+			}
 			let parts = line.Split("\t")
 			if parts.Len() >= 8 {
 				let id = ParseIntSafe(parts.Get(0) ?? "0", i + 1)
@@ -195,7 +223,7 @@ fun DeserializeTasks(raw: String) -> List[Issue] {
 }
 
 pub fun SeedTasks() -> List[Issue] {
-	var list = List[Issue].New()
+	let list = List[Issue].New()
 	list.Push(Issue{
 		id: 101
 		code: "LIN-101"
@@ -280,7 +308,7 @@ pub fun SeedTasks() -> List[Issue] {
 }
 
 fun FilterByStatus(list: List[Issue], status: String) -> List[Issue] {
-	var out = List[Issue].New()
+	let out = List[Issue].New()
 	for i in 0..list.Len() {
 		if let .Some(t) = list.Get(i) {
 			if t.status == status {
@@ -310,7 +338,11 @@ pub fun CreateBoardStore() -> BoardStore {
 	}
 
 	let savedTheme = window.StorageGet(THEME_STORAGE_KEY) ?? "dark"
-	let initialTheme = if savedTheme == "light" { "light" } else { "dark" }
+	let initialTheme = if savedTheme == "light" {
+		"light"
+	} else {
+		"dark"
+	}
 
 	let tasks = reactivity.Signal.New(initial)
 	let searchQuery = reactivity.Signal.New("")
@@ -334,12 +366,12 @@ pub fun CreateBoardStore() -> BoardStore {
 	let commandQuery = reactivity.Signal.New("")
 	let toastMessage = reactivity.Signal.New("")
 	let timer = box ToastTimer{ id: window.TimerId.Invalid() }
-	reactivity.OnCleanup(() => window.ClearTimeout(timer.id))
+	reactivity.OnCleanup(=> window.ClearTimeout(timer.id))
 
 	let router = loom.CreateHashRouter()
 
 	// Sync priority filter from hash route (#/urgent, #/high, #/all)
-	_ = reactivity.Effect(() => {
+	_ = reactivity.Effect { =>
 		let p = router.Path()
 		if p == "/urgent" {
 			filterPriority.Set("urgent")
@@ -352,35 +384,41 @@ pub fun CreateBoardStore() -> BoardStore {
 		} else if p == "/all" || p == "/" {
 			filterPriority.Set("all")
 		}
-	})
+	}
 
-	let filteredTasks = reactivity.Computed.New(() => {
+	let filteredTasks = reactivity.Computed.New { =>
 		let list = tasks.Get()
 		let q = searchQuery.Get().Trim().ToAsciiLower()
 		let prio = filterPriority.Get()
 		let tag = filterTag.Get()
-		var out = List[Issue].New()
+		let out = List[Issue].New()
 		for i in 0..list.Len() {
 			if let .Some(t) = list.Get(i) {
-				if prio != "all" && t.priority != prio { continue }
-				if tag != "all" && t.tag != tag { continue }
+				if prio != "all" && t.priority != prio {
+					continue
+				}
+				if tag != "all" && t.tag != tag {
+					continue
+				}
 				if q.Len() > 0 {
 					let hay = "${t.code} ${t.title} ${t.description} ${t.tag} ${t.assignee}".ToAsciiLower()
-					if !hay.Contains(q) { continue }
+					if !hay.Contains(q) {
+						continue
+					}
 				}
 				out.Push(t)
 			}
 		}
 		out
-	})
+	}
 
-	let backlogTasks = reactivity.Computed.New(() => FilterByStatus(filteredTasks.Get(), "backlog"))
-	let inProgressTasks = reactivity.Computed.New(() => FilterByStatus(filteredTasks.Get(), "in_progress"))
-	let inReviewTasks = reactivity.Computed.New(() => FilterByStatus(filteredTasks.Get(), "in_review"))
-	let doneTasks = reactivity.Computed.New(() => FilterByStatus(filteredTasks.Get(), "done"))
+	let backlogTasks = reactivity.Computed.New(=> FilterByStatus(filteredTasks.Get(), "backlog"))
+	let inProgressTasks = reactivity.Computed.New(=> FilterByStatus(filteredTasks.Get(), "in_progress"))
+	let inReviewTasks = reactivity.Computed.New(=> FilterByStatus(filteredTasks.Get(), "in_review"))
+	let doneTasks = reactivity.Computed.New(=> FilterByStatus(filteredTasks.Get(), "done"))
 
-	let totalCount = reactivity.Computed.New(() => tasks.Get().Len())
-	let doneCount = reactivity.Computed.New(() => {
+	let totalCount = reactivity.Computed.New(=> tasks.Get().Len())
+	let doneCount = reactivity.Computed.New { =>
 		let list = tasks.Get()
 		var n: I64 = 0
 		for i in 0..list.Len() {
@@ -391,16 +429,18 @@ pub fun CreateBoardStore() -> BoardStore {
 			}
 		}
 		n
-	})
-	let progressPercent = reactivity.Computed.New(() => {
+	}
+	let progressPercent = reactivity.Computed.New { =>
 		let total = totalCount.Get()
-		if total == 0 { return 0 }
+		if total == 0 {
+			return 0
+		}
 		doneCount.Get() * 100 / total
-	})
+	}
 
-	let filteredCommands = reactivity.Computed.New(() => {
+	let filteredCommands = reactivity.Computed.New { =>
 		let q = commandQuery.Get().Trim().ToAsciiLower()
-		var all = List[CommandItem].New()
+		let all = List[CommandItem].New()
 		all.Push(CommandItem{
 			id: "new-issue"
 			label: "Create new issue"
@@ -450,7 +490,6 @@ pub fun CreateBoardStore() -> BoardStore {
 			category: "Workspace"
 			taskId: 0
 		})
-
 		let list = tasks.Get()
 		for i in 0..list.Len() {
 			if let .Some(t) = list.Get(i) {
@@ -463,9 +502,11 @@ pub fun CreateBoardStore() -> BoardStore {
 				})
 			}
 		}
+		if q.Len() == 0 {
 
-		if q.Len() == 0 { return all }
-		var matched = List[CommandItem].New()
+			return all
+		}
+		let matched = List[CommandItem].New()
 		for i in 0..all.Len() {
 			if let .Some(c) = all.Get(i) {
 				let hay = "${c.label} ${c.category} ${c.hint}".ToAsciiLower()
@@ -475,28 +516,28 @@ pub fun CreateBoardStore() -> BoardStore {
 			}
 		}
 		matched
-	})
+	}
 
 	// Reactive document.title + localStorage persistence
-	_ = reactivity.Effect(() => {
+	_ = reactivity.Effect { =>
 		let total = totalCount.Get()
 		let done = doneCount.Get()
 		window.SetTitle("Board (${done}/${total}) · Lin")
-	})
+	}
 
-	_ = reactivity.Effect(() => {
+	_ = reactivity.Effect { =>
 		let list = tasks.Get()
 		window.StorageSet(STORAGE_KEY, SerializeTasks(list))
-	})
+	}
 
-	_ = reactivity.Effect(() => {
+	_ = reactivity.Effect { =>
 		let mode = theme.Get()
 		window.StorageSet(THEME_STORAGE_KEY, mode)
-	})
+	}
 
 	let inspector = NewInspector()
 	BoardStore{
-		drag: NewDragState(() => inspector.Refresh())
+		drag: NewDragState(=> inspector.Refresh())
 		inspector: inspector
 		timer: timer
 		tasks: tasks
@@ -535,16 +576,18 @@ def BoardStore {
 	pub fun ShowToast(self, msg: String) {
 		window.ClearTimeout(self.timer.id)
 		self.toastMessage.Set(msg)
-		self.timer.id = window.SetTimeout(2400i32, () => {
+		self.timer.id = window.SetTimeout(2400i32) { =>
 			if self.toastMessage.Peek() == msg {
 				self.toastMessage.Set("")
 			}
-		})
+		}
 	}
 
 	pub fun ToggleTheme(self) {
 		self.theme.Update((cur: String) => {
-			if cur == "dark" { return "light" }
+			if cur == "dark" {
+				return "light"
+			}
 			"dark"
 		})
 		self.ShowToast("Switched to ${self.theme.Peek()} mode")
@@ -559,11 +602,11 @@ def BoardStore {
 	}
 
 	pub fun ClearFilters(self) {
-		reactivity.Batch(() => {
+		reactivity.Batch { =>
 			self.searchQuery.Set("")
 			self.filterPriority.Set("all")
 			self.filterTag.Set("all")
-		})
+		}
 		self.router.Navigate("/all")
 	}
 
@@ -572,25 +615,39 @@ def BoardStore {
 	}
 
 	pub fun OpenCreateModal(self, status: String) {
-		reactivity.Batch(() => {
+		reactivity.Batch { =>
 			self.createInitialStatus.Set(status)
 			self.selectedTaskId.Set(0)
 			self.commandPaletteOpen.Set(false)
 			self.createModalOpen.Set(true)
-		})
+		}
 	}
 
 	pub fun CloseCreateModal(self) {
 		self.createModalOpen.Set(false)
 	}
 
-	pub fun AddTask(self, title: String, description: String, status: String, priority: String, tag: String, assignee: String) -> I64 {
+	pub fun AddTask(
+		self,
+		title: String,
+		description: String,
+		status: String,
+		priority: String,
+		tag: String,
+		assignee: String,
+	) -> I64 {
 		let trimmed = title.Trim()
-		if trimmed.Len() == 0 { return 0 }
+		if trimmed.Len() == 0 {
+			return 0
+		}
 		let id = self.counter.nextId
 		self.counter.nextId += 1
 		let code = "LIN-${id}"
-		let cleanAssignee = if assignee.Trim().Len() > 0 { assignee.Trim().ToAsciiUpper() } else { "MG" }
+		let cleanAssignee = if assignee.Trim().Len() > 0 {
+			assignee.Trim().ToAsciiUpper()
+		} else {
+			"MG"
+		}
 		let task = Issue{
 			id: id
 			code: code
@@ -602,7 +659,7 @@ def BoardStore {
 			assignee: cleanAssignee
 		}
 		self.tasks.Update((list: List[Issue]) => {
-			var out = List[Issue].New()
+			let out = List[Issue].New()
 			out.Push(task)
 			for i in 0..list.Len() {
 				if let .Some(item) = list.Get(i) {
@@ -620,7 +677,7 @@ def BoardStore {
 		for i in 0..list.Len() {
 			if let .Some(t) = list.Get(i) {
 				if t.id == id {
-					reactivity.Batch(() => {
+					reactivity.Batch { =>
 						self.selectedTaskId.Set(t.id)
 						self.editTitle.Set(t.title)
 						self.editDesc.Set(t.description)
@@ -630,7 +687,7 @@ def BoardStore {
 						self.editAssignee.Set(t.assignee)
 						self.createModalOpen.Set(false)
 						self.commandPaletteOpen.Set(false)
-					})
+					}
 					return
 				}
 			}
@@ -643,17 +700,25 @@ def BoardStore {
 
 	pub fun SaveDrawerEdits(self) {
 		let id = self.selectedTaskId.Peek()
-		if id == 0 { return }
+		if id == 0 {
+			return
+		}
 		let newTitle = self.editTitle.Peek().Trim()
-		if newTitle.Len() == 0 { return }
+		if newTitle.Len() == 0 {
+			return
+		}
 		let newDesc = self.editDesc.Peek().Trim()
 		let newStatus = self.editStatus.Peek()
 		let newPrio = self.editPriority.Peek()
 		let newTag = self.editTag.Peek()
-		let newAssignee = if self.editAssignee.Peek().Trim().Len() > 0 { self.editAssignee.Peek().Trim().ToAsciiUpper() } else { "MG" }
+		let newAssignee = if self.editAssignee.Peek().Trim().Len() > 0 {
+			self.editAssignee.Peek().Trim().ToAsciiUpper()
+		} else {
+			"MG"
+		}
 
 		self.tasks.Update((list: List[Issue]) => {
-			var out = List[Issue].New()
+			let out = List[Issue].New()
 			for i in 0..list.Len() {
 				if let .Some(t) = list.Get(i) {
 					if t.id == id {
@@ -684,7 +749,7 @@ def BoardStore {
 
 	pub fun DeleteTask(self, id: I64) {
 		self.tasks.Update((list: List[Issue]) => {
-			var out = List[Issue].New()
+			let out = List[Issue].New()
 			for i in 0..list.Len() {
 				if let .Some(t) = list.Get(i) {
 					if t.id != id {
@@ -701,10 +766,10 @@ def BoardStore {
 	}
 
 	pub fun OpenCommandPalette(self) {
-		reactivity.Batch(() => {
+		reactivity.Batch { =>
 			self.commandQuery.Set("")
 			self.commandPaletteOpen.Set(true)
-		})
+		}
 	}
 
 	pub fun ToggleCommandPalette(self) {
@@ -716,11 +781,11 @@ def BoardStore {
 	}
 
 	pub fun CloseAllOverlays(self) {
-		reactivity.Batch(() => {
+		reactivity.Batch { =>
 			self.commandPaletteOpen.Set(false)
 			self.createModalOpen.Set(false)
 			self.selectedTaskId.Set(0)
-		})
+		}
 	}
 
 	pub fun ExportMarkdown(self) {
@@ -748,7 +813,7 @@ def BoardStore {
 	pub fun ResetDemo(self) {
 		let fresh = SeedTasks()
 		self.counter.nextId = 109
-		reactivity.Batch(() => {
+		reactivity.Batch { =>
 			self.tasks.Set(fresh)
 			self.searchQuery.Set("")
 			self.filterPriority.Set("all")
@@ -756,7 +821,7 @@ def BoardStore {
 			self.selectedTaskId.Set(0)
 			self.createModalOpen.Set(false)
 			self.commandPaletteOpen.Set(false)
-		})
+		}
 		self.router.Navigate("/all")
 		self.ShowToast("Workspace reset to demo data")
 	}

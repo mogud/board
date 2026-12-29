@@ -5,13 +5,17 @@ import loom
 import web.dom
 
 fun SameIssue(a: Issue, b: Issue) -> Bool {
-	a.id == b.id && a.code == b.code && a.status == b.status && a.priority == b.priority && a.title == b.title && a.description == b.description && a.tag == b.tag && a.assignee == b.assignee
+	a.id == b.id && a.code == b.code && a.status == b.status && a.priority == b.priority &&
+		a.title == b.title && a.description == b.description && a.tag == b.tag &&
+		a.assignee == b.assignee
 }
 
 fun IssueIndex(tasks: List[Issue], id: I64) -> I64 {
 	for i in 0..tasks.Len() {
 		if let .Some(t) = tasks.Get(i) {
-			if t.id == id { return i }
+			if t.id == id {
+				return i
+			}
 		}
 	}
 	-1
@@ -21,7 +25,9 @@ fun PlaceTask(store: BoardStore, id: I64, status: String, before: I64) {
 	let tasks = store.tasks.Peek()
 	let visible = store.filteredTasks.Peek()
 	let idx = IssueIndex(visible, id)
-	if idx < 0 || id == before { return }
+	if idx < 0 || id == before {
+		return
+	}
 	let current = match visible.Get(idx) {
 		.Some(issue) => issue
 		.None => return
@@ -30,11 +36,15 @@ fun PlaceTask(store: BoardStore, id: I64, status: String, before: I64) {
 		return
 	}
 	let column = FilterByStatus(visible, status)
-	if before != 0 && IssueIndex(column, before) < 0 { return }
+	if before != 0 && IssueIndex(column, before) < 0 {
+		return
+	}
 	if current.status == status {
 		let next = column.Get(IssueIndex(column, id) + 1)
 		if let .Some(row) = next {
-			if row.id == before { return }
+			if row.id == before {
+				return
+			}
 		} else if before == 0 {
 			return
 		}
@@ -42,7 +52,7 @@ fun PlaceTask(store: BoardStore, id: I64, status: String, before: I64) {
 
 	var moved = current
 	moved.status = status
-	var out = List[Issue].New()
+	let out = List[Issue].New()
 	for i in 0..tasks.Len() {
 		if let .Some(t) = tasks.Get(i) {
 			if t.id == before {
@@ -58,27 +68,39 @@ fun PlaceTask(store: BoardStore, id: I64, status: String, before: I64) {
 	}
 
 	let grid = dom.GetElementById("kanban-grid") ?? dom.DocumentBody()
-	loom.AnimateLayout(grid, ".task-card", 240i32, () => {
+	loom.AnimateLayout(grid, ".task-card", 240i32) { =>
 		CancelDrag(store.drag)
 		store.tasks.Set(out)
-	})
+	}
 	store.ShowToast("Moved LIN-${id} → ${StatusLabel(status)}")
 }
 
 fun CardKey(store: BoardStore, task: Issue, ev: dom.Event) {
-	if !ev.altKey || ev.isComposing || store.drag.id != 0 { return }
+	if !ev.altKey || ev.isComposing || store.drag.id != 0 {
+		return
+	}
 	let key = ev.key
 	if key == "ArrowLeft" || key == "ArrowRight" {
 		dom.PreventDefault()
-		let dest = if key == "ArrowLeft" { PrevStatus(task.status) } else { NextStatus(task.status) }
-		if dest == task.status { return }
+		let dest = if key == "ArrowLeft" {
+			PrevStatus(task.status)
+		} else {
+			NextStatus(task.status)
+		}
+		if dest == task.status {
+			return
+		}
 		PlaceTask(store, task.id, dest, 0)
 	} else if key == "ArrowUp" || key == "ArrowDown" {
 		dom.PreventDefault()
 		let column = FilterByStatus(store.filteredTasks.Peek(), task.status)
 		let idx = IssueIndex(column, task.id)
-		if idx < 0 { return }
-		if key == "ArrowUp" && idx == 0 { return }
+		if idx < 0 {
+			return
+		}
+		if key == "ArrowUp" && idx == 0 {
+			return
+		}
 		let anchor = if key == "ArrowUp" { idx - 1 } else { idx + 2 }
 		var before: I64 = 0
 		if let .Some(t) = column.Get(anchor) {

@@ -21,7 +21,14 @@ fun FormatResponse(res: http.Response) -> String {
 }
 
 fun Assets() -> Map[String, String] {
-	let types: Map[String, String] = ["index.html": "text/html; charset=utf-8", "styles.css": "text/css; charset=utf-8", "board.mjs": "application/javascript", "lin-mount.mjs": "application/javascript", "lin-web.mjs": "application/javascript", "assets/fonts/InterVariable.woff2": "font/woff2"]
+	let types: Map[String, String] = [
+		"index.html": "text/html; charset=utf-8",
+		"styles.css": "text/css; charset=utf-8",
+		"board.mjs": "application/javascript",
+		"lin-mount.mjs": "application/javascript",
+		"lin-web.mjs": "application/javascript",
+		"assets/fonts/InterVariable.woff2": "font/woff2",
+	]
 	let pages: Map[String, String] = [:]
 	for file, mime in types {
 		let body = ReadFile("dist/" + file)
@@ -47,24 +54,32 @@ fun ServeAsset(stream: net.TcpStream, pages: Map[String, String]) {
 	var request = ""
 	for !request.Contains("\r\n\r\n") {
 		let got = conn.Read(reqBuf, 8192) ?? 0
-		if got == 0 || reqBuf.Len() > 16384 { return }
+		if got == 0 || reqBuf.Len() > 16384 {
+			return
+		}
 		request = String.FromBytes(reqBuf.AsSlice())
 	}
 	if let .Ok(req) = http.ParseRequest(request) {
-		let path = if req.path == "/" { "/index.html" } else { req.path }
+		let path = if req.path == "/" {
+			"/index.html"
+		} else {
+			req.path
+		}
 		let data = pages.Get(path) ?? FormatResponse(http.Response.NotFound("Not found"))
 		let bytes = data.Bytes()
 		var sent = 0
 		for sent < bytes.Len() {
 			let n = conn.Write(bytes[sent..bytes.Len()]) ?? 0
-			if n == 0 { return }
+			if n == 0 {
+				return
+			}
 			sent += n
 		}
 	}
 }
 
 fun ServeSite(listener: net.TcpListener, pages: Map[String, String], stop: Channel[Bool]) {
-	var ln = listener
+	let ln = listener
 	for {
 		match ln.Accept() {
 			.Err(_) => return

@@ -226,7 +226,9 @@ fun TestFilteredMovesKeepHiddenIssues(t: ^testing.Test) {
 	let handle = MountBoardApp(dom.DocumentBody())
 	// Only LIN-105 and LIN-101 remain visible. LIN-102 is hidden, never discarded.
 	dom.DispatchClick(RequireNode("prio-urgent"))
-	let move = (id: I64, key: String) => { dom.DispatchKeyWithMods(RequireNode("task-card-${id}"), "keydown", key, false, false, true, false) }
+	let move = (id: I64, key: String) => {
+		dom.DispatchKeyWithMods(RequireNode("task-card-${id}"), "keydown", key, false, false, true, false)
+	}
 	move(105, "ArrowRight")
 	t.Equal(ColumnOrder("in_review"), "105")
 	move(105, "ArrowRight")

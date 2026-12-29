@@ -6,20 +6,22 @@ import std.strings
 import web.dom
 
 fun Dialog(show: () -> Bool, render: () -> loom.View, focus: String) -> loom.View {
-	loom.ShowWhen(show, () => loom.Portal(dom.DocumentBody(), () => loom.DialogFocus(render(), focus)))
+	loom.ShowWhen(show, => loom.Portal(dom.DocumentBody(), => loom.DialogFocus(render(), focus)))
 }
 
 pub fun BoardOverlays(store: BoardStore) -> loom.View {
-	var views = List[loom.View].New()
-	views.Push(Dialog(() => store.selectedTaskId.Get() > 0, () => TaskDrawer(store), "#drawer-title-input"))
-	views.Push(Dialog(() => store.createModalOpen.Get(), () => CreateModal(store), "#create-title-input"))
-	views.Push(Dialog(() => store.commandPaletteOpen.Get(), () => CommandPalette(store), "#palette-input"))
+	let views = List[loom.View].New()
+	views.Push(Dialog(=> store.selectedTaskId.Get() > 0, => TaskDrawer(store), "#drawer-title-input"))
+	views.Push(Dialog(=> store.createModalOpen.Get(), => CreateModal(store), "#create-title-input"))
+	views.Push(Dialog(=> store.commandPaletteOpen.Get(), => CommandPalette(store), "#palette-input"))
 	loom.Fragment(views)
 }
 
 fun BindBoardKeys(store: BoardStore) {
 	loom.ListenScoped(dom.DocumentBody(), "keydown", (ev: dom.Event) => {
-		if ev.isComposing || dom.DefaultPrevented() { return }
+		if ev.isComposing || dom.DefaultPrevented() {
+			return
+		}
 		if ev.key == "Escape" {
 			if store.drag.id != 0 {
 				CancelDrag(store.drag)
@@ -41,22 +43,22 @@ fun BindBoardKeys(store: BoardStore) {
 			}
 		}
 	})
-	reactivity.OnCleanup(() => CancelDrag(store.drag))
+	reactivity.OnCleanup(=> CancelDrag(store.drag))
 }
 
 pub fun MountBoardApp(container: dom.NodeId) -> loom.MountHandle {
-	loom.Mount(container, () => {
+	loom.Mount(container) { =>
 		let store = CreateBoardStore()
 		BindBoardKeys(store)
 		BoardApp(store)
-	})
+	}
 }
 
 pub fun RenderBoardSsr() -> String {
-	loom.RenderToString(() => {
+	loom.RenderToString { =>
 		let store = CreateBoardStore()
 		BoardApp(store)
-	})
+	}
 }
 
 @Export("Mount")

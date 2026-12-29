@@ -1,4 +1,4 @@
-//! Run from the Board root with Lin 0.20.0. Loom owns the SFC compiler,
+//! Run from the Board root with Lin 0.22.0-beta.3. Loom owns the SFC compiler,
 //! Web owns the browser glue, and this tool stages a self-contained site.
 import std.fs
 import std.io
@@ -6,19 +6,31 @@ import std.os
 import std.process
 import std.strings
 
-const VERSION = "0.20.0"
+const VERSION = "0.22.0-beta.3"
 
 fun LinBin() -> String {
 	if let .Some(bin) = os.LookupEnv("LIN_BIN") {
 		return bin
 	}
-	let user = os.Env(if BuildTarget.OS == .Windows { "USERPROFILE" } else { "HOME" })
+	let user = os.Env(if BuildTarget.OS == .Windows {
+		"USERPROFILE"
+	} else {
+		"HOME"
+	})
 	let home = os.LookupEnv("LIN_HOME") ?? "${user}/.lin"
-	let exe = if BuildTarget.OS == .Windows { "lin.exe" } else { "lin" }
+	let exe = if BuildTarget.OS == .Windows {
+		"lin.exe"
+	} else {
+		"lin"
+	}
 	let pinned = "${home}/toolchains/${VERSION}/bin/${exe}"
-	if fs.Exists(pinned) { return pinned }
+	if fs.Exists(pinned) {
+		return pinned
+	}
 	let shim = "${home}/bin/${exe}"
-	if fs.Exists(shim) { return shim }
+	if fs.Exists(shim) {
+		return shim
+	}
 	exe
 }
 
@@ -63,19 +75,20 @@ fun Build() -> Unit ! io.IoError {
 	let info = try version.Output()
 	let line = info.stdout.Trim()
 	let expected = "lin ${VERSION}"
-	if !info.IsSuccess() || line != expected && !line.StartsWith(expected + " ") {
+	if !info.IsSuccess() || (line != expected && !line.StartsWith(expected + " ")) {
 		return .Err(io.IoError.New(.Other, "Expected ${expected}, got ${line}. Check LIN_BIN. ${info.stderr}"))
 	}
 
-	let loomcPath = ".lin/deps/loom/scripts/loomc.mjs"
-	if !fs.Exists(loomcPath) {
-		var fetch = process.Command.New(lin)
-		fetch.Arg("update")
-		try Run(fetch, "lin update")
-	}
+	// Stage the locked tools and browser bridge outside the shared package cache.
+	var vendor = process.Command.New(lin)
+	vendor.Arg("vendor")
+	vendor.Arg("--locked")
+	vendor.Arg("--out")
+	vendor.Arg(".lin/vendor")
+	try Run(vendor, "lin vendor")
 
 	var compiler = process.Command.New("node")
-	compiler.Arg(loomcPath)
+	compiler.Arg(".lin/vendor/loom/scripts/loomc.mjs")
 	compiler.Arg("src")
 	try Run(compiler, "loomc")
 
@@ -95,6 +108,7 @@ fun Build() -> Unit ! io.IoError {
 	try fs.EnsureDir("dist/assets/fonts")
 	var build = process.Command.New(lin)
 	build.Arg("build")
+	build.Arg("--locked")
 	build.Arg("--target")
 	build.Arg("js-none")
 	build.Arg("--sourcemap")
@@ -102,8 +116,8 @@ fun Build() -> Unit ! io.IoError {
 	build.Arg("dist/board.mjs")
 	try Run(build, "lin build")
 
-	try Copy(".lin/deps/web/bridge/lin-web.mjs", "dist/lin-web.mjs")
-	try Copy(".lin/deps/web/bridge/lin-mount.mjs", "dist/lin-mount.mjs")
+	try Copy(".lin/vendor/web/bridge/lin-web.mjs", "dist/lin-web.mjs")
+	try Copy(".lin/vendor/web/bridge/lin-mount.mjs", "dist/lin-mount.mjs")
 	try Copy("styles.css", "dist/styles.css")
 	try Copy("assets/fonts/InterVariable.woff2", "dist/assets/fonts/InterVariable.woff2")
 	try Copy("assets/fonts/Inter-LICENSE.txt", "dist/assets/fonts/Inter-LICENSE.txt")

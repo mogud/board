@@ -9,8 +9,12 @@ fun TouchStart(b: ^Browser, id: I64) {
 fun Mobile(b: ^Browser, url: String) {
 	OpenTab(b)
 	Viewport(b, 390, 844, true)
-	Command(b, "Emulation.setTouchEmulationEnabled", "{\"enabled\":true}")
-	Command(b, "Emulation.setEmulatedMedia", "{\"features\":[{\"name\":\"prefers-reduced-motion\",\"value\":\"no-preference\"}]}")
+	Command(b, "Emulation.setTouchEmulationEnabled", #"{"enabled":true}"#)
+	Command(
+		b,
+		"Emulation.setEmulatedMedia",
+		#"{"features":[{"name":"prefers-reduced-motion","value":"no-preference"}]}"#,
+	)
 	Load(b, url)
 	Typography(b, url)
 	Order(b, "backlog", "107 108")
@@ -27,16 +31,16 @@ fun Mobile(b: ^Browser, url: String) {
 	Tap(b, "#task-card-107 .open-issue")
 	WaitFor(b, "#task-drawer")
 	Tap(b, "#drawer-close-btn")
-	Wait("drawer closed", () => Find(b, "#task-drawer") == 0)
+	Wait("drawer closed", => Find(b, "#task-drawer") == 0)
 
 	// Keep a captured pointer near the lower edge until a column that started
 	// below the fold is visible. Reduced motion must still permit manual dragging.
-	Command(b, "Emulation.setEmulatedMedia", "{\"features\":[{\"name\":\"prefers-reduced-motion\",\"value\":\"reduce\"}]}")
+	Command(b, "Emulation.setEmulatedMedia", #"{"features":[{"name":"prefers-reduced-motion","value":"reduce"}]}"#)
 	Command(b, "DOM.scrollIntoViewIfNeeded", Target(b, "#top-bar"))
 	b.animations = 0
 	TouchStart(b, 108)
 	Touch(b, "touchMove", 112, 829)
-	Wait("edge scroll to In Review", () => Box(b, "#task-card-103").y < 694)
+	Wait("edge scroll to In Review", => Box(b, "#task-card-103").y < 694)
 	Touch(b, "touchMove", 112, 480)
 	let review = Box(b, "#task-card-103")
 	Touch(b, "touchMove", 112, review.y + 26)
@@ -65,6 +69,6 @@ fun Mobile(b: ^Browser, url: String) {
 		Check(r.y >= 0 && r.y + r.height <= 480, "Small screen clipped " + css)
 	}
 	Tap(b, "#create-close-btn")
-	Wait("modal closed", () => Find(b, "#create-modal") == 0)
+	Wait("modal closed", => Find(b, "#create-modal") == 0)
 	Println("[e2e] Touch, edge scrolling, reduced motion and mobile layout passed")
 }

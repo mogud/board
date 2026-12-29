@@ -10,21 +10,27 @@ import ws
 
 fun Chromium() -> String {
 	let configured = os.Env("CHROME")
-	if configured != "" { return configured }
+	if configured != "" {
+		return configured
+	}
 	if BuildTarget.OS == .Windows {
 		let local = os.Env("LOCALAPPDATA")
 		let cache = os.LookupEnv("PLAYWRIGHT_BROWSERS_PATH") ?? "${local}/ms-playwright"
 		if let .Ok(entries) = fs.ListEntries(cache) {
 			for name in entries {
 				let bin = cache + "/" + name + "/chrome-headless-shell-win64/chrome-headless-shell.exe"
-				if name.StartsWith("chromium_headless_shell-") && fs.Exists(bin) { return bin }
+				if name.StartsWith("chromium_headless_shell-") && fs.Exists(bin) {
+					return bin
+				}
 			}
 		}
 		for base in [os.Env("ProgramFiles"), local, os.Env("ProgramFiles(x86)")] {
 			let chrome = base + "/Google/Chrome/Application/chrome.exe"
-			if fs.Exists(chrome) { return chrome }
+			if fs.Exists(chrome) {
+				return chrome
+			}
 		}
-	} else if os.HostOS() == "macos" {
+	} else if BuildTarget.OS == .MacOS {
 		return "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 	}
 	"chromium"
@@ -91,7 +97,7 @@ fun WithBrowser(url: String) {
 	let processTask = spawn Launch(profile, done)
 	let b = Attach(profile, done)
 	defer {
-		_ = b.conn.SendText("{\"id\":0,\"method\":\"Browser.close\"}")
+		_ = b.conn.SendText(#"{"id":0,"method":"Browser.close"}"#)
 		b.conn.Shutdown()
 		processTask.Join()
 	}

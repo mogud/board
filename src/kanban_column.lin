@@ -4,21 +4,55 @@ import loom
 import web.dom
 import loom.reactivity
 
-pub fun KanbanColumn(store: BoardStore, status: String, title: String, tasksComp: reactivity.Computed[List[Issue]]) -> loom.View {
+pub fun KanbanColumn(
+	store: BoardStore,
+	status: String,
+	title: String,
+	tasksComp: reactivity.Computed[List[Issue]],
+) -> loom.View {
 	let onQuickAdd = () => { store.OpenCreateModal(status) }
 
-	let __span_0 = loom.Span().Class("status-dot").DynClass("dot-backlog", () => status == "backlog").DynClass("dot-progress", () => status == "in_progress").DynClass("dot-review", () => status == "in_review").DynClass("dot-done", () => status == "done")
-	let __h2_1 = loom.H2().Class("col-title").DynText(() => "${title}")
-	let __span_2 = loom.Span().Class("col-count").DynText(() => "${tasksComp.Get().Len()}")
-	let __div_3 = loom.Div().Class("col-title-wrap").ChildEl(__span_0).ChildEl(__h2_1).ChildEl(__span_2)
-	let __button_4 = loom.Button().Type("button").Class("col-add-btn").Attr("aria-label", "Add issue to column").OnClick((ev: dom.Event) => {
-		_ = ev
-		onQuickAdd()
-	}).Text("+")
+	let __span_0 = loom.Span()
+		.Class("status-dot")
+		.DynClass("dot-backlog", => status == "backlog")
+		.DynClass("dot-progress", => status == "in_progress")
+		.DynClass("dot-review", => status == "in_review")
+		.DynClass("dot-done", => status == "done")
+	let __h2_1 = loom.H2().Class("col-title").DynText(=> "${title}")
+	let __span_2 = loom.Span().Class("col-count").DynText(=> "${tasksComp.Get().Len()}")
+	let __div_3 = loom.Div()
+		.Class("col-title-wrap")
+		.ChildEl(__span_0)
+		.ChildEl(__h2_1)
+		.ChildEl(__span_2)
+	let __button_4 = loom.Button()
+		.Type("button")
+		.Class("col-add-btn")
+		.Attr("aria-label", "Add issue to column")
+		.OnClick((ev: dom.Event) => {
+			_ = ev
+			onQuickAdd()
+		})
+		.Text("+")
 	let __div_5 = loom.Div().Class("col-header").ChildEl(__div_3).ChildEl(__button_4)
-	let __show_6 = loom.ShowWhen(() => tasksComp.Get().Len() == 0, () => loom.Div().Class("col-empty").Text("No matching issues").Build())
-	let __for_7 = loom.ForReactiveBy(() => tasksComp.Get(), (t: Issue) => "${t.id}", SameIssue, (sig: reactivity.Signal[Issue]) => TaskCard(store, sig))
+	let __show_6 = loom.ShowWhen(
+		=> tasksComp.Get().Len() == 0,
+		=> loom.Div().Class("col-empty").Text("No matching issues").Build(),
+	)
+	let __for_7 = loom.ForReactiveBy(
+		=> tasksComp.Get(),
+		(t: Issue) => "${t.id}",
+		SameIssue,
+		(sig: reactivity.Signal[Issue]) => TaskCard(store, sig),
+	)
 	let __div_8 = loom.Div().Class("card-list").Child(__for_7)
 	let __div_9 = loom.Div().Class("col-body").Child(__show_6).ChildEl(__div_8)
-	loom.Section().DynAttrStr("id", () => "col-${status}").Class("kanban-col").Attr("data-loom", "kanban_column").DynAttrStr("data-status", () => "${status}").ChildEl(__div_5).ChildEl(__div_9).Build()
+	loom.Section()
+		.DynAttrStr("id", => "col-${status}")
+		.Class("kanban-col")
+		.Attr("data-loom", "kanban_column")
+		.DynAttrStr("data-status", => "${status}")
+		.ChildEl(__div_5)
+		.ChildEl(__div_9)
+		.Build()
 }

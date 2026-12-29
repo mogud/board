@@ -49,7 +49,9 @@ fun NewDragState(onSessionChange: () -> Unit) -> ^DragState {
 fun BoardBottom() -> F64 {
 	if let .Some(panel) = dom.GetElementById("inspector") {
 		let y = dom.GetBoundingRect(panel).y
-		if y > 0.0 { return y }
+		if y > 0.0 {
+			return y
+		}
 	}
 	window.InnerHeight()
 }
@@ -57,13 +59,17 @@ fun BoardBottom() -> F64 {
 fun BoardTop() -> F64 {
 	if let .Some(bar) = dom.GetElementById("top-bar") {
 		let rect = dom.GetBoundingRect(bar)
-		if rect.y + rect.height > 0.0 { return rect.y + rect.height }
+		if rect.y + rect.height > 0.0 {
+			return rect.y + rect.height
+		}
 	}
 	0.0
 }
 
 fun DropAt(d: ^DragState) -> DropSite {
-	if d.y < BoardTop() || d.y >= BoardBottom() { return NoDrop() }
+	if d.y < BoardTop() || d.y >= BoardBottom() {
+		return NoDrop()
+	}
 	let columns = dom.QuerySelectorAll(dom.DocumentBody(), ".kanban-col")
 	for i in 0..columns.Len() {
 		if let .Some(col) = columns.Get(i) {
@@ -75,7 +81,9 @@ fun DropAt(d: ^DragState) -> DropSite {
 			let slots = dom.QuerySelectorAll(col, ".task-slot")
 			for j in 0..slots.Len() {
 				if let .Some(slot) = slots.Get(j) {
-					if slot == d.slot { continue }
+					if slot == d.slot {
+						continue
+					}
 					let boxRect = dom.GetBoundingRect(slot)
 					if d.y < boxRect.y + boxRect.height / 2.0 {
 						let before = ParseIntSafe(dom.GetAttr(slot, "data-task") ?? "", 0)
@@ -96,7 +104,9 @@ fun DropAt(d: ^DragState) -> DropSite {
 
 fun ShowSite(d: ^DragState, next: DropSite) {
 	let prev = d.site
-	if prev.column == next.column && prev.marker == next.marker { return }
+	if prev.column == next.column && prev.marker == next.marker {
+		return
+	}
 	if prev.column.IsValid() {
 		dom.RemoveClass(prev.column, "drop-target")
 		dom.RemoveClass(prev.marker, "drop-here")
@@ -109,7 +119,9 @@ fun ShowSite(d: ^DragState, next: DropSite) {
 }
 
 fun CancelDrag(d: ^DragState) {
-	if d.id == 0 { return }
+	if d.id == 0 {
+		return
+	}
 	d.id = 0
 	if let .Some(scope) = d.listeners {
 		scope.Dispose()
@@ -158,13 +170,17 @@ fun PaintDrag(d: ^DragState) {
 }
 
 fun DragFrame(d: ^DragState) {
-	if d.frame.IsValid() { return }
+	if d.frame.IsValid() {
+		return
+	}
 	d.frame = window.RequestAnimationFrame((_time: F64) => {
 		d.frame = window.RafId.Invalid()
-		if !d.active { return }
+		if !d.active {
+			return
+		}
 		let top = BoardTop() + 40.0
 		let bottom = BoardBottom()
-		if d.y < top || d.y > bottom - 50.0 && d.y <= bottom {
+		if d.y < top || (d.y > bottom - 50.0 && d.y <= bottom) {
 			let scroll = if d.y < top { -12.0 } else { 12.0 }
 			window.ScrollBy(0.0, scroll)
 			DragFrame(d)
@@ -174,13 +190,17 @@ fun DragFrame(d: ^DragState) {
 }
 
 fun TrackDrag(d: ^DragState, ev: dom.Event) {
-	if d.id == 0 || ev.pointerId != d.pointer { return }
+	if d.id == 0 || ev.pointerId != d.pointer {
+		return
+	}
 	d.x = ev.clientX
 	d.y = ev.clientY
 	if !d.active {
 		let dx = d.x - d.startX
 		let dy = d.y - d.startY
-		if dx * dx + dy * dy < 36.0 { return }
+		if dx * dx + dy * dy < 36.0 {
+			return
+		}
 		d.active = true
 		dom.AddClass(d.slot, "lifted")
 		dom.AddClass(dom.DocumentBody(), "dragging")
@@ -190,7 +210,9 @@ fun TrackDrag(d: ^DragState, ev: dom.Event) {
 
 fun EndDrag(store: BoardStore, ev: dom.Event) {
 	let d = store.drag
-	if ev.pointerId != d.pointer || d.id == 0 { return }
+	if ev.pointerId != d.pointer || d.id == 0 {
+		return
+	}
 	if d.active {
 		d.x = ev.clientX
 		d.y = ev.clientY
@@ -204,14 +226,22 @@ fun EndDrag(store: BoardStore, ev: dom.Event) {
 
 fun BeginDrag(store: BoardStore, id: I64, ev: dom.Event) {
 	let d = store.drag
-	if d.id != 0 || !ev.isPrimary || ev.button != 0i32 { return }
+	if d.id != 0 || !ev.isPrimary || ev.button != 0i32 {
+		return
+	}
 	d.suppressClick = false
-	if dom.HasClass(ev.target, "move-btn") { return }
+	if dom.HasClass(ev.target, "move-btn") {
+		return
+	}
 	// Touch scrolls normally on the card. Only the grip has touch-action: none.
-	if ev.pointerType == "touch" && !dom.HasClass(ev.target, "drag-grip") { return }
+	if ev.pointerType == "touch" && !dom.HasClass(ev.target, "drag-grip") {
+		return
+	}
 	let card = dom.GetElementById("task-card-${id}") ?? dom.NodeId.Invalid()
 	let slot = dom.ParentNode(card) ?? dom.NodeId.Invalid()
-	if !slot.IsValid() || !dom.SetPointerCapture(card, ev.pointerId) { return }
+	if !slot.IsValid() || !dom.SetPointerCapture(card, ev.pointerId) {
+		return
+	}
 	let rect = dom.GetBoundingRect(slot)
 	d.originX = rect.x
 	d.originY = rect.y

@@ -5,21 +5,21 @@ import std.strings
 import ws
 
 fun Quote(s: String) -> String {
-	json.JsonValue.Str(s).Stringify()
+	json.Value.Str(s).Stringify()
 }
 
-fun Field(v: json.JsonValue, key: String) -> json.JsonValue {
-	v.Get(key) ?? json.JsonValue.Null
+fun Field(v: json.Value, key: String) -> json.Value {
+	v.Get(key) ?? json.Value.Null
 }
 
-fun Str(v: json.JsonValue) -> String {
+fun Str(v: json.Value) -> String {
 	match v {
 		.Str(s) => s
 		_ => ""
 	}
 }
 
-fun Int(v: json.JsonValue) -> I64 {
+fun Int(v: json.Value) -> I64 {
 	match v {
 		.Int(n) => n
 		.Float(n) => n as I64
@@ -27,7 +27,7 @@ fun Int(v: json.JsonValue) -> I64 {
 	}
 }
 
-fun Items(v: json.JsonValue) -> List[json.JsonValue] {
+fun Items(v: json.Value) -> List[json.Value] {
 	match v {
 		.Arr(values) => values
 		_ => panic ("Expected an array, got " + v.Stringify())
@@ -47,8 +47,10 @@ struct Browser {
 	fonts: List[String]
 }
 
-fun Notify(b: ^Browser, msg: json.JsonValue) {
-	if Str(Field(msg, "sessionId")) != b.session { return }
+fun Notify(b: ^Browser, msg: json.Value) {
+	if Str(Field(msg, "sessionId")) != b.session {
+		return
+	}
 	let event = Str(Field(msg, "method"))
 	let data = Field(msg, "params")
 	if event == "DOM.documentUpdated" {
@@ -72,18 +74,22 @@ fun Notify(b: ^Browser, msg: json.JsonValue) {
 	}
 }
 
-fun Call(b: ^Browser, method: String, params: String) -> json.JsonValue {
+fun Call(b: ^Browser, method: String, params: String) -> json.Value {
 	b.seq += 1
 	let id = b.seq
-	let tab = if b.session == "" { "" } else { ",\"sessionId\":" + Quote(b.session) }
-	let req = "{\"id\":${id},\"method\":\"${method}\",\"params\":${params}${tab}}"
+	let tab = if b.session == "" {
+		""
+	} else {
+		#","sessionId":"# + Quote(b.session)
+	}
+	let req = #"{"id":$#{id},"method":"$#{method}","params":$#{params}$#{tab}}"#
 	if let .Err(e) = b.conn.SendText(req) {
 		panic (method + " send failed: " + e)
 	}
 	for !b.conn.IsClosed() {
 		match b.conn.ReadEvent() {
 			.Ok(.Text(raw)) => {
-				let msg = json.JsonValue.Parse(raw) ?? json.JsonValue.Null
+				let msg = json.Value.Parse(raw) ?? json.Value.Null
 				if Int(Field(msg, "id")) == id {
 					let err = Field(msg, "error")
 					if Str(Field(err, "message")) != "" {
@@ -107,11 +113,11 @@ fun Command(b: ^Browser, method: String, params: String) {
 
 fun OpenTab(b: ^Browser) {
 	b.session = ""
-	let ctx = Call(b, "Target.createBrowserContext", "{\"disposeOnDetach\":true}")
+	let ctx = Call(b, "Target.createBrowserContext", #"{"disposeOnDetach":true}"#)
 	let isolated = Quote(Str(Field(ctx, "browserContextId")))
-	let target = Call(b, "Target.createTarget", "{\"url\":\"about:blank\",\"browserContextId\":${isolated}}")
+	let target = Call(b, "Target.createTarget", #"{"url":"about:blank","browserContextId":$#{isolated}}"#)
 	let id = Quote(Str(Field(target, "targetId")))
-	let result = Call(b, "Target.attachToTarget", "{\"targetId\":${id},\"flatten\":true}")
+	let result = Call(b, "Target.attachToTarget", #"{"targetId":$#{id},"flatten":true}"#)
 	b.session = Str(Field(result, "sessionId"))
 	if b.session == "" {
 		panic "Could not attach to Chromium"

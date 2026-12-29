@@ -2,7 +2,7 @@ set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
 ext := if os() == "windows" { ".exe" } else { "" }
 lin_home := env("LIN_HOME", home_directory() / ".lin")
-local_lin := lin_home / "toolchains" / "0.20.0" / "bin" / ("lin" + ext)
+local_lin := lin_home / "toolchains" / "0.22.0-beta.3" / "bin" / ("lin" + ext)
 lin := env("LIN_BIN", if path_exists(local_lin) == "true" { local_lin } else { "lin" })
 run_lin := if os() == "windows" { '& "' + lin + '"' } else { quote(lin) }
 
@@ -15,11 +15,11 @@ build:
 
 # 静态预览服务器（默认 http://127.0.0.1:5173）
 preview port="5173": build
-    node .lin/deps/loom/scripts/dev-server.mjs --root dist --port {{port}} --static
+    node .lin/vendor/loom/scripts/dev-server.mjs --root dist --port {{port}} --static
 
 # 开发监听模式（改 .loom / .lin / .css 自动重编与热刷新）
 dev port="5173": build
-    node .lin/deps/loom/scripts/dev-server.mjs --root . --entry . --lin "{{lin}}" --out dist/board.mjs --port {{port}}
+    node .lin/vendor/loom/scripts/dev-server.mjs --root . --entry . --web-bridge .lin/vendor/web/bridge/lin-web.mjs --lin "{{lin}}" --out dist/board.mjs --port {{port}}
 
 # 代码格式化
 fmt:
