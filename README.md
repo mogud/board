@@ -2,13 +2,13 @@
 
 A static Kanban app written in [Lin](https://github.com/linlang-dev/lin) and [Loom](https://github.com/lin-community/loom) single-file components. Lin compiles the app to browser JavaScript. [Web](https://github.com/lin-community/web) supplies the generic loader and DOM bridge. The page contains no handwritten application JavaScript.
 
-任务看板的交互、持久化、开发者面板、构建脚本和浏览器测试都由 Lin 实现。使用 **Lin 0.22.0-rc.1** 与官方包依赖构建，支持直接访问[线上演示](https://mogud.github.io/board/)。
+任务看板的交互、持久化、开发者面板、构建脚本和浏览器测试都由 Lin 实现。使用 **Lin 0.22.0-rc.2** 与官方包依赖构建，支持直接访问[线上演示](https://mogud.github.io/board/)。
 
 ![Lin Board](assets/preview.png)
 
 ## 本地运行
 
-进入 `board/`，使用 Lin 0.22.0-rc.1 和 Node.js 执行以下命令（首次运行会自动拉取 `lin-community/loom` 与 `lin-community/web` 依赖）。
+进入 `board/`，使用 Lin 0.22.0-rc.2 和 Node.js 执行以下命令（首次运行会自动拉取 `lin-community/loom` 与 `lin-community/web` 依赖）。
 
 ```sh
 lin version
@@ -16,7 +16,7 @@ lin run scripts/build.lin
 node .lin/vendor/loom/scripts/dev-server.mjs --root dist --static --port 5173
 ```
 
-在浏览器打开 [127.0.0.1:5173](http://127.0.0.1:5173/)。也可以执行 `just preview`。开发时运行 `just dev`。可用环境变量 `LIN_BIN` 指定 0.22.0-rc.1 的可执行文件。
+在浏览器打开 [127.0.0.1:5173](http://127.0.0.1:5173/)。也可以执行 `just preview`。开发时运行 `just dev`。可用环境变量 `LIN_BIN` 指定 0.22.0-rc.2 的可执行文件。
 
 [构建工具](scripts/build.lin) 调用 Loom 的 `loomc` 把 `src/*.loom` 编译为同名 `.lin`，再通过 Lin 生成完整的 `dist/`。修改组件时请编辑 `.loom` 源文件。Node.js 用于运行 Loom 的组件编译器和开发服务器。浏览器执行 Lin 编译出的 `board.mjs` 和 Web 提供的通用加载器 `lin-mount.mjs`、DOM 桥接 `lin-web.mjs`。
 

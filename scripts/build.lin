@@ -1,4 +1,4 @@
-//! Run from the Board root with Lin 0.22.0-rc.1. Loom owns the SFC compiler,
+//! Run from the Board root with Lin 0.22.0-rc.2. Loom owns the SFC compiler,
 //! Web owns the browser glue, and this tool stages a self-contained site.
 import std.fs
 import std.io
@@ -6,7 +6,7 @@ import std.os
 import std.process
 import std.strings
 
-const VERSION = "0.22.0-rc.1"
+const VERSION = "0.22.0-rc.2"
 
 fun LinBin() -> String {
 	if let .Some(bin) = os.LookupEnv("LIN_BIN") {
